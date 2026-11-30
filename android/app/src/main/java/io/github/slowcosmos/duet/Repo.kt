@@ -21,9 +21,8 @@ data class Period(val key: String, val must: List<Item>, val want: List<Item>)
 
 data class WidgetData(
     val signedIn: Boolean,
-    val today: Period? = null,
-    val week: Period? = null,
-    val dateLabel: String = "",
+    val period: Period? = null,
+    val label: String = "",
     val error: String? = null,
 )
 
@@ -61,18 +60,30 @@ object Repo {
         )
     }.sortedBy { it.done } // 웹앱처럼 완료한 항목은 아래로
 
-    suspend fun load(): WidgetData {
+    fun monthKey(d: LocalDate = LocalDate.now()) = "m-%04d-%02d".format(d.year, d.monthValue)
+
+    fun keyFor(tab: String, d: LocalDate = LocalDate.now()) = when (tab) {
+        "w" -> weekKey(d); "m" -> monthKey(d); else -> dayKey(d)
+    }
+
+    fun labelFor(tab: String, d: LocalDate = LocalDate.now()): String = when (tab) {
+        "w" -> {
+            val a = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)); val b = a.plusDays(6)
+            "${a.monthValue}/${a.dayOfMonth} – ${b.monthValue}/${b.dayOfMonth}"
+        }
+        "m" -> "${d.year}년 ${d.monthValue}월"
+        else -> "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})"
+    }
+
+    suspend fun load(tab: String): WidgetData {
         val user = FirebaseAuth.getInstance().currentUser ?: return WidgetData(signedIn = false)
         val now = LocalDate.now()
-        val dk = dayKey(now)
-        val wk = weekKey(now)
-        val d = read(user.uid, dk)
-        val w = read(user.uid, wk)
+        val key = keyFor(tab, now)
+        val snap = read(user.uid, key)
         return WidgetData(
             signedIn = true,
-            today = Period(dk, toItems(rawList(d, "must")), toItems(rawList(d, "want"))),
-            week = Period(wk, toItems(rawList(w, "must")), toItems(rawList(w, "want"))),
-            dateLabel = "${now.monthValue}/${now.dayOfMonth} (${DAYS[now.dayOfWeek.value - 1]})",
+            period = Period(key, toItems(rawList(snap, "must")), toItems(rawList(snap, "want"))),
+            label = labelFor(tab, now),
         )
     }
 

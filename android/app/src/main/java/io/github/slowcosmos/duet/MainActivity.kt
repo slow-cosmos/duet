@@ -12,6 +12,8 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.Switch
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -19,7 +21,6 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -73,10 +74,59 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#F7F6F4"))
             setPadding((28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt())
-            addView(title); addView(status); addView(signIn); addView(addWidget); addView(openWeb); addView(signOut)
+            addView(title); addView(status); addView(signIn); addView(addWidget); addView(openWeb)
+            addView(settingsView(dp))
+            addView(signOut)
         }
         setContentView(root, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         refresh()
+    }
+
+    /** 위젯 설정: 보여줄 탭(Day/Week/Month), 눌러야 보이게 가리기 */
+    private fun settingsView(dp: Float) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, (22 * dp).toInt(), 0, (6 * dp).toInt())
+        addView(TextView(this@MainActivity).apply {
+            text = "위젯 설정"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#1C1C1F"))
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = "위젯 위쪽 탭에 보여줄 보기"
+            textSize = 13f
+            setTextColor(Color.parseColor("#6B6D75"))
+            setPadding(0, (6 * dp).toInt(), 0, 0)
+        })
+        val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
+        val current = Settings.views(this@MainActivity)
+        Settings.ALL.forEach { v ->
+            row.addView(CheckBox(this@MainActivity).apply {
+                text = Settings.NAMES[v]
+                textSize = 15f
+                isChecked = v in current
+                setOnCheckedChangeListener { b, on ->
+                    Settings.setView(this@MainActivity, v, on)
+                    if (!on && Settings.ALL.none { Settings.isOn(this@MainActivity, it) }) {
+                        // 하나는 남겨둠
+                        Settings.setView(this@MainActivity, v, true); b.isChecked = true
+                    }
+                    updateWidgets()
+                }
+            })
+        }
+        addView(row)
+        addView(Switch(this@MainActivity).apply {
+            text = "눌러야 보이게 가리기 (1분 뒤 다시 가려짐)"
+            textSize = 15f
+            isChecked = Settings.hide(this@MainActivity)
+            setPadding(0, (10 * dp).toInt(), 0, 0)
+            setOnCheckedChangeListener { _, on -> Settings.setHide(this@MainActivity, on); updateWidgets() }
+        })
+    }
+
+    private fun updateWidgets() {
+        lifecycleScope.launch { try { refreshAllWidgets(this@MainActivity) } catch (e: Exception) { } }
     }
 
     private fun refresh() {
@@ -89,7 +139,7 @@ class MainActivity : ComponentActivity() {
         signIn.visibility = if (user == null) android.view.View.VISIBLE else android.view.View.GONE
         addWidget.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
         signOut.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
-        lifecycleScope.launch { try { DuetWidget().updateAll(this@MainActivity) } catch (e: Exception) { } }
+        updateWidgets()
     }
 
     private fun doSignIn() {
