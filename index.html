@@ -144,7 +144,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .mbtn{flex:1;min-height:52px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
 .mbtn b{font-size:19px}
 .mbtn.sel,.wk.sel{background:var(--paper);outline:2px solid var(--ink);outline-offset:-2px}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 40px;gap:2px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 40px;gap:2px;background:linear-gradient(var(--line),var(--line)) no-repeat right 41px top 28px/1px calc(100% - 28px)}
 .cal .wd{font-size:12px;color:var(--mute);text-align:center;padding:4px 0}
 .cal .wd:nth-child(6),.cal .wd:nth-child(7){color:var(--ink);font-weight:600}
 .day,.wk{height:58px;border-radius:10px;display:flex;flex-direction:column;align-items:center;padding-top:5px;gap:3px;font-size:15px;font-variant-numeric:tabular-nums}
@@ -152,7 +152,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .day .n,.wk .n{width:26px;height:26px;display:grid;place-items:center;line-height:1}
 .day.tdy .n{background:var(--ink);color:var(--bg);border-radius:50%;font-weight:700}
 .day.sel{background:var(--paper);outline:2px solid var(--ink);outline-offset:-2px}
-.wk{border-left:1px solid var(--line);border-radius:0 10px 10px 0}
+
 .wk .n{font-size:11px;color:var(--mute);font-weight:600}
 .cnt{display:flex;gap:2px;min-height:15px}
 .p{min-width:15px;height:15px;padding:0 3px;border-radius:8px;font-size:10px;font-weight:700;font-style:normal;display:inline-grid;place-items:center;line-height:1}

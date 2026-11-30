@@ -470,7 +470,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 22'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 23'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
