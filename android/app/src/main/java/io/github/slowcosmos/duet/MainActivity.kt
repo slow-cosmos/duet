@@ -38,6 +38,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 위젯을 길게 눌러 '설정'으로 들어온 경우: 바로 확인 처리(설정은 이 화면에서 바꾸면 즉시 반영)
+        val widgetId = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
+        }
         val dp = resources.displayMetrics.density
         fun btn(text: String, dark: Boolean) = Button(this).apply {
             this.text = text
