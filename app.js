@@ -104,7 +104,7 @@ function render() {
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 <b>${s.left}</b>` : '';
     const sorted = [...list].sort((a, b) => a.done - b.done);
     if (!typing) $(lid).innerHTML = sorted.length ? sorted.map(x => itemHTML(x, kind)).join('')
-      : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일'}</li>`;
+      : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일을 적어 보세요'}</li>`;
     const col = document.querySelector(`.col.${kind}`);
     col.classList.toggle('folded', folded[kind]);
     col.querySelector('.ch').setAttribute('aria-expanded', !folded[kind]);
