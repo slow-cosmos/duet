@@ -143,10 +143,21 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .acts{display:grid;gap:6px;margin-top:10px}
 .acts button{height:48px;border-radius:12px;background:var(--paper);text-align:left;padding:0 14px;font-size:15px}
 .acts .del{color:var(--mustink)}
-.trow{display:flex;align-items:center;gap:8px;height:48px;border-radius:12px;background:var(--paper);padding:0 8px 0 14px}
-.trow label{flex:1;font-size:15px}
-.trow input{height:36px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px;color:var(--ink)}
-.trow button{height:36px;padding:0 10px;border-radius:9px;background:var(--bg);font-size:13px;color:var(--mute)}
+.acts .trow{display:flex;align-items:center;gap:8px}
+.trow span{flex:1}.trow b{font-weight:600;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.trow b.on{color:var(--ink)}
+/* 알림 시간 고르기 (앱 모양) */
+.tph{text-align:center;font-size:30px;font-weight:700;margin:2px 0 12px;font-variant-numeric:tabular-nums}
+.tpseg{display:grid;grid-template-columns:1fr 1fr;background:var(--paper);border-radius:12px;padding:3px;margin-bottom:12px}
+.tpseg button{height:38px;border-radius:9px;font-weight:600;color:var(--mute);font-size:15px}
+.tpseg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tpl{margin:0 0 6px 2px;font-size:12px;font-weight:600;color:var(--mute)}
+.tpg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.tpg button{height:40px;border-radius:10px;background:var(--paper);font-size:15px;font-weight:500;font-variant-numeric:tabular-nums}
+.tpg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+.tpa{display:flex;gap:8px;margin-top:4px}
+.tpa button{flex:1;height:48px;border-radius:12px;background:var(--paper);font-size:15px;font-weight:600}
+.tpa .ok{flex:2;background:var(--ink);color:var(--bg)}
 .tnote{margin:0;font-size:12px;color:var(--mute);padding:2px 4px}
 .tm{display:inline-block;font-size:12px;font-weight:600;color:var(--mute);background:var(--paper);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:1px;font-variant-numeric:tabular-nums;text-decoration:none}
 
@@ -240,11 +251,19 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   <div class="acts">
     <button id="aSub">+ 하위 할 일 추가</button>
     <button id="aPick">여러 개 선택</button>
-    <div class="trow" id="aTimeRow"><label for="aTime">알림 시간</label><input type="time" id="aTime"><button id="aTimeClear">끄기</button></div>
+    <button class="trow" id="aTimeRow"><span>알림 시간</span><b id="aTimeVal">없음</b></button>
     <p class="tnote" id="aTimeNote">알림 시간은 Day 항목에만 정할 수 있어요. 옮기기로 날짜를 먼저 정해 주세요.</p>
     <button id="aMove">옮기기 (달력에서 날짜·주·월 고르기)</button>
     <button id="aDel" class="del">삭제</button>
   </div>
+</div></div>
+
+<div class="sheet" id="timeS"><div class="panel">
+  <div class="tph" id="tpVal"></div>
+  <div class="tpseg" role="group" aria-label="오전 오후"><button data-ap="am">오전</button><button data-ap="pm">오후</button></div>
+  <p class="tpl">시</p><div class="tpg" id="tpH"></div>
+  <p class="tpl">분</p><div class="tpg" id="tpM"></div>
+  <div class="tpa"><button id="tpOff">알림 끄기</button><button class="ok" id="tpOk">저장</button></div>
 </div></div>
 
 <div class="sheet" id="calS"><div class="panel">

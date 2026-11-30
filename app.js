@@ -368,7 +368,7 @@ function openSheet(e) {
   $('aSub').hidden = !!sub; $('aMove').hidden = !!sub; $('aPick').hidden = !!sub;
   // 알림 시간: Day 항목만 (날짜가 정해져 있어야 그날 8시·5분 전에 알림)
   $('aTimeRow').hidden = !!sub || unit !== 'd'; $('aTimeNote').hidden = !!sub || unit === 'd';
-  $('aTime').value = it.time || ''; $('aTimeClear').hidden = !it.time;
+  $('aTimeVal').textContent = it.time ? fmtTime(it.time) : '없음'; $('aTimeVal').classList.toggle('on', !!it.time);
   $('aDel').textContent = sub ? '하위 할 일 삭제' : (it.subs.length ? `삭제 (하위 ${it.subs.length}개 포함)` : '삭제');
   $('sheet').classList.add('open');
 }
@@ -403,10 +403,36 @@ function nativeSync() {
 function setTime(t) {
   if (!editing) return; const { k, list, idx, it } = find(editing.id, editing.kind, editing.key); if (idx < 0) return;
   const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k); nativeSync();
-  $('aTimeClear').hidden = !t;
 }
-$('aTime').onchange = () => { if (/^\d\d:\d\d$/.test($('aTime').value)) { setTime($('aTime').value); toast('그날 오전 8시와 ' + $('aTime').value + ' 5분 전에 알려 드려요', false); } };
-$('aTimeClear').onclick = () => { $('aTime').value = ''; setTime(''); };
+// ---------- 알림 시간 고르기 (오전/오후 · 시 · 5분 단위) ----------
+const fmtTime = t => { const [h, m] = t.split(':').map(Number); return (h < 12 ? '오전 ' : '오후 ') + ((h + 11) % 12 + 1) + ':' + pad(m); };
+let tp = { ap: 'am', h: 9, m: 0 };
+function renderTP() {
+  document.querySelectorAll('#timeS [data-ap]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ap === tp.ap));
+  $('tpH').innerHTML = Array.from({ length: 12 }, (_, i) => i + 1).map(h => `<button data-h="${h}" aria-pressed="${h === tp.h}">${h}</button>`).join('');
+  $('tpM').innerHTML = Array.from({ length: 12 }, (_, i) => i * 5).map(m => `<button data-m="${m}" aria-pressed="${m === tp.m}">${pad(m)}</button>`).join('');
+  $('tpVal').textContent = (tp.ap === 'am' ? '오전 ' : '오후 ') + tp.h + ':' + pad(tp.m);
+}
+$('aTimeRow').onclick = () => {
+  const { it } = find(editing.id, editing.kind, editing.key); if (!it) return;
+  if (it.time) { const [h, m] = it.time.split(':').map(Number); tp = { ap: h < 12 ? 'am' : 'pm', h: (h + 11) % 12 + 1, m }; }
+  else tp = { ap: 'am', h: 9, m: 0 };
+  $('tpOff').hidden = !it.time;
+  applyEdit(); $('sheet').classList.remove('open'); renderTP(); $('timeS').classList.add('open');
+};
+$('timeS').onclick = e => {
+  if (e.target.id === 'timeS') { $('timeS').classList.remove('open'); editing = null; return; }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ap) tp.ap = b.dataset.ap; else if (b.dataset.h) tp.h = +b.dataset.h; else if (b.dataset.m) tp.m = +b.dataset.m; else return;
+  renderTP();
+};
+$('tpOk').onclick = e => {
+  e.stopPropagation();
+  const h24 = (tp.h % 12) + (tp.ap === 'pm' ? 12 : 0), t = pad(h24) + ':' + pad(tp.m);
+  setTime(t); $('timeS').classList.remove('open'); editing = null;
+  toast('그날 오전 8시와 ' + fmtTime(t) + ' 5분 전에 알려 드려요', false);
+};
+$('tpOff').onclick = e => { e.stopPropagation(); setTime(''); $('timeS').classList.remove('open'); editing = null; toast('알림을 껐어요', false); };
 
 // 옮기기: 달력을 열고 날짜(Day)·주(Week)·월(Month) 중 누른 곳으로 옮김
 let moving = null;
@@ -534,7 +560,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 30'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 32'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
