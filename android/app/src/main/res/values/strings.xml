@@ -1,5 +1,7 @@
 <resources>
     <string name="app_name">Duet</string>
+    <string name="settings_name">Duet 위젯 설정</string>
+    <string name="asset_statements">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://slow-cosmos.github.io\"}}]</string>
     <string name="widget_name">Duet 오늘·이번 주</string>
     <string name="widget_desc">오늘과 이번 주의 해야 할 일·하고 싶은 일</string>
 </resources>

@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
         signIn = btn("Google로 로그인", true).apply { setOnClickListener { doSignIn() } }
         addWidget = btn("홈 화면에 위젯 추가", true).apply { setOnClickListener { pinWidget() } }
         val openWeb = btn("Duet 열기 (할 일 관리)", false).apply {
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))) }
+            setOnClickListener { startActivity(webIntent()) }
         }
         signOut = btn("로그아웃", false).apply { setOnClickListener { doSignOut() } }
 

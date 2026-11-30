@@ -60,4 +60,5 @@ dependencies {
     implementation("androidx.glance:glance-material3:1.1.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("com.google.androidbrowserhelper:androidbrowserhelper:2.5.0")
 }

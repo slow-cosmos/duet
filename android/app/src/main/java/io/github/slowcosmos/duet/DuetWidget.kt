@@ -163,9 +163,12 @@ class HideWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
     }
 }
 
-private fun openWeb() = actionStartActivity(
-    Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-)
+/** 위젯을 누르면 Duet 앱(전체 화면 웹앱)으로 */
+private fun openWeb() = actionStartActivity(webIntent())
+
+fun webIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))
+    .setClassName("io.github.slowcosmos.duet", "com.google.androidbrowserhelper.trusted.LauncherActivity")
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 @Composable
 private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?) {
