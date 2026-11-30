@@ -38,6 +38,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var signOut: Button
     private lateinit var addWidget: Button
     private lateinit var notiBtn: Button
+    private lateinit var notiStatus: TextView
+    private lateinit var notiSection: LinearLayout
     private val askNoti = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +81,38 @@ class MainActivity : ComponentActivity() {
         }
         signOut = btn("로그아웃", false).apply { setOnClickListener { doSignOut() } }
         notiBtn = btn("할 일 알림 허용하기", true).apply { setOnClickListener { askNotiPermission() } }
+        notiStatus = TextView(this).apply {
+            textSize = 13f
+            setTextColor(Color.parseColor("#3A3A3E"))
+            setPadding(0, (8 * dp).toInt(), 0, 0)
+        }
+        val syncNow = btn("알림 예약 지금 다시 하기", false).apply {
+            setOnClickListener {
+                notiStatus.text = "예약하는 중…"
+                lifecycleScope.launch { try { Reminders.sync(this@MainActivity) } catch (e: Exception) { }; refresh() }
+            }
+        }
+        val testBtn = btn("테스트 알림 (10초 뒤)", false).apply {
+            setOnClickListener {
+                if (!Reminders.canNotify(this@MainActivity)) { askNotiPermission(); return@setOnClickListener }
+                Reminders.test(this@MainActivity)
+                status.text = "10초 뒤에 테스트 알림이 와요. 화면을 꺼 두고 기다려 보세요."
+            }
+        }
+        val exactBtn = btn("정확한 시간 알림 허용하기", false).apply {
+            setOnClickListener {
+                if (Build.VERSION.SDK_INT >= 31) startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            }
+        }
+        notiSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (22 * dp).toInt(), 0, 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "알림 상태"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#1C1C1F"))
+            })
+            addView(notiStatus); addView(syncNow); addView(testBtn)
+            if (!Reminders.exactAllowed(this@MainActivity)) addView(exactBtn)
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -87,6 +121,7 @@ class MainActivity : ComponentActivity() {
             setPadding((28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt())
             addView(title); addView(status); addView(signIn); addView(notiBtn); addView(addWidget); addView(openWeb)
             addView(settingsView(dp))
+            addView(notiSection)
             addView(signOut)
         }
         setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.parseColor("#F7F6F4")); addView(root) }, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
@@ -153,7 +188,13 @@ class MainActivity : ComponentActivity() {
         signOut.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
         notiBtn.visibility = if (user != null && !Reminders.canNotify(this)) android.view.View.VISIBLE else android.view.View.GONE
         if (user != null) Reminders.syncSoon(this)
+        notiStatus.text = Reminders.status(this)
         updateWidgets()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::notiStatus.isInitialized) refresh()
     }
 
     private fun askNotiPermission() {

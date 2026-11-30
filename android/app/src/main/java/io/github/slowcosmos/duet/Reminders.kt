@@ -140,7 +140,42 @@ object Reminders {
             if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.at, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, a.at, pi)
         }
-        prefs(c).edit().putStringSet("ids", newIds).apply()
+        val next = wanted.minByOrNull { it.at }
+        prefs(c).edit().putStringSet("ids", newIds)
+            .putLong("lastSync", System.currentTimeMillis()).putInt("count", wanted.size)
+            .putLong("nextAt", next?.at ?: 0L).putString("nextTitle", next?.title ?: "")
+            .apply()
+    }
+
+    fun exactAllowed(c: Context): Boolean {
+        val am = c.getSystemService(AlarmManager::class.java) ?: return false
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
+    }
+
+    /** 설정 화면에 보여줄 상태 */
+    fun status(c: Context): String {
+        val p = prefs(c)
+        val fmt = java.text.SimpleDateFormat("M/d HH:mm:ss", java.util.Locale.KOREA)
+        val last = p.getLong("lastSync", 0L)
+        val nextAt = p.getLong("nextAt", 0L)
+        return buildString {
+            append("· 로그인: ").append(FirebaseAuth.getInstance().currentUser?.email ?: "안 됨 (위에서 로그인)").append('\n')
+            append("· 알림 권한: ").append(if (canNotify(c)) "허용됨" else "꺼짐 → 아래 버튼으로 허용").append('\n')
+            append("· 정확한 시간 알림: ").append(if (exactAllowed(c)) "가능" else "불가 → 설정에서 '알람 및 리마인더' 허용").append('\n')
+            append("· 마지막 예약: ").append(if (last > 0) fmt.format(java.util.Date(last)) else "아직 없음").append('\n')
+            append("· 예약된 알림: ").append(p.getInt("count", 0)).append("개")
+            if (nextAt > 0) append("\n· 다음 알림: ").append(fmt.format(java.util.Date(nextAt))).append(" ").append(p.getString("nextTitle", ""))
+        }
+    }
+
+    /** 테스트: 10초 뒤 알림 (예약 경로 그대로) */
+    fun test(c: Context) {
+        val am = c.getSystemService(AlarmManager::class.java) ?: return
+        val i = intentFor(c, "test").putExtra("title", "Duet 테스트 알림").putExtra("text", "알림이 잘 와요")
+        val pi = PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val at = System.currentTimeMillis() + 10_000
+        if (exactAllowed(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     fun canNotify(c: Context) = Build.VERSION.SDK_INT < 33 ||
