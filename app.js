@@ -175,7 +175,7 @@ $('board').addEventListener('touchend', e => {
 function addMain(f) {
   const inp = f.querySelector('input'), t = inp.value.trim(); if (!t) return;
   const k = keyOf(view, cur), d = get(k); d[f.dataset.k] = [...d[f.dataset.k], { id: uid(), t, done: false, fold: false, subs: [] }]; cache[k] = d;
-  inp.value = ''; save(k);
+  inp.value = ''; inp.blur(); save(k); // 추가하면 키보드 닫기 → 섹션 원래대로
 }
 // 안드로이드는 '완료' 키나 폼 제출 때 키보드를 닫아버림 → 엔터를 직접 처리하고, 추가 버튼은 입력칸 포커스를 뺏지 않게 함
 const submitForm = f => f.classList.contains('subform') ? addSub(f) : addMain(f);
@@ -199,7 +199,8 @@ function addSub(f) {
   li.innerHTML = `<button class="ck" data-a="stoggle" aria-label="완료 표시"><i></i></button><button class="tx" data-a="smore"></button>`;
   li.querySelector('.tx').textContent = t;
   f.closest('li').before(li);
-  f.querySelector('input').value = '';
+  const inp = f.querySelector('input'); inp.value = '';
+  addingSub = null; inp.blur(); // 추가하면 키보드 닫기 → 섹션 원래대로
   save(k);
 }
 // 폰에서 입력 시작 → 입력하는 섹션만 남기고 키보드 위로 보이게

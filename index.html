@@ -31,7 +31,7 @@ button{cursor:pointer;border:0;background:none}
 h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing:-.3px}
 .sync{font-size:12px;color:var(--mute);white-space:nowrap}
 .sync i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:5px;vertical-align:0}
-.sync.on i{background:light-dark(#9aa79f,#8fa596)}.sync.wait i{background:#f5a524}.sync.off i{background:var(--must)}
+.sync.on i{background:#7bd23f;box-shadow:0 0 0 3px rgba(123,210,63,.22)}.sync.wait i{background:#f5a524}.sync.off i{background:var(--must)}
 .tb{width:38px;height:38px}.tb svg{width:20px;height:20px}
 .me{width:34px;height:34px;border-radius:50%;background:var(--paper);overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
 .me img{width:100%;height:100%;object-fit:cover}
@@ -107,14 +107,14 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .more{width:30px;height:34px;flex:none;color:var(--mute);font-size:16px}
 .subs{margin:-4px 4px 4px 30px;gap:0}
 .sub{display:flex;align-items:flex-start}
-.sub .ck{width:30px;height:32px}.sub .ck i{width:15px;height:15px}.sub .ck svg{width:10px;height:10px}
-.sub .tx{font-size:13px;padding:7px 10px 7px 0}
+
+
 .sub .more{height:30px}
-.subadd{display:flex;align-items:center;gap:4px;height:30px;padding-left:6px;color:var(--mute);font-size:13px}
+.subadd{display:flex;align-items:center;gap:4px;height:40px;padding-left:10px;color:var(--mute);font-size:14px}
 .subform{display:flex;gap:4px;padding:2px 0 2px 4px}
-.subform input{flex:1;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px;outline:none;box-shadow:none;-webkit-appearance:none;appearance:none}
+.subform input{flex:1;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px;outline:none;box-shadow:none;-webkit-appearance:none;appearance:none}
 .subform input:focus{border-color:var(--mute)}
-.subform button{height:34px;padding:0 10px;border-radius:9px;background:var(--paper);font-size:14px;font-weight:600}
+.subform button{height:40px;padding:0 10px;border-radius:9px;background:var(--paper);font-size:14px;font-weight:600}
 .empty{font-size:14px;color:var(--mute);padding:12px 6px;text-align:center;line-height:1.5}
 
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center;z-index:20}
@@ -197,12 +197,12 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   <div class="board" id="board">
     <section class="col must" data-kind="must">
       <button class="ch" data-fold="must" aria-expanded="true"><h2>해야 할 일</h2><span id="cm"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <form class="add" data-k="must"><input placeholder="꼭 할 일 추가" aria-label="해야 할 일 추가" enterkeyhint="enter" maxlength="300"><button aria-label="추가">+</button></form>
+      <form class="add" data-k="must"><input placeholder="할 일 추가" aria-label="해야 할 일 추가" enterkeyhint="enter" maxlength="300"><button aria-label="추가">+</button></form>
       <div class="scroll"><ul id="lm"></ul></div>
     </section>
     <section class="col want" data-kind="want">
       <button class="ch" data-fold="want" aria-expanded="true"><h2>하고 싶은 일</h2><span id="cw"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-      <form class="add" data-k="want"><input placeholder="하고 싶은 것 추가" aria-label="하고 싶은 일 추가" enterkeyhint="enter" maxlength="300"><button aria-label="추가">+</button></form>
+      <form class="add" data-k="want"><input placeholder="하고 싶은 일 추가" aria-label="하고 싶은 일 추가" enterkeyhint="enter" maxlength="300"><button aria-label="추가">+</button></form>
       <div class="scroll"><ul id="lw"></ul></div>
     </section>
   </div>
