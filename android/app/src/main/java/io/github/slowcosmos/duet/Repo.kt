@@ -1,0 +1,98 @@
+package io.github.slowcosmos.duet
+
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+const val WEB_URL = "https://slow-cosmos.github.io/duet/"
+
+/** 웹앱과 같은 데이터 구조: users/{uid}/periods/{d-YYYY-MM-DD | w-월요일날짜} 문서의 must/want 배열 */
+data class Item(val id: String, val text: String, val done: Boolean, val subDone: Int, val subTotal: Int)
+
+data class Period(val key: String, val must: List<Item>, val want: List<Item>)
+
+data class WidgetData(
+    val signedIn: Boolean,
+    val today: Period? = null,
+    val week: Period? = null,
+    val dateLabel: String = "",
+    val error: String? = null,
+)
+
+object Repo {
+    private val DAYS = listOf("월", "화", "수", "목", "금", "토", "일")
+
+    fun dayKey(d: LocalDate = LocalDate.now()) = "d-$d"
+    fun weekKey(d: LocalDate = LocalDate.now()) =
+        "w-" + d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    private fun periods(uid: String) =
+        FirebaseFirestore.getInstance().collection("users").document(uid).collection("periods")
+
+    /** 인터넷이 없으면 기기에 저장된 값으로 */
+    private suspend fun read(uid: String, key: String): DocumentSnapshot? {
+        val ref = periods(uid).document(key)
+        return withTimeoutOrNull(8000) {
+            try { ref.get().await() } catch (e: Exception) { null }
+        } ?: try { ref.get(Source.CACHE).await() } catch (e: Exception) { null }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun rawList(snap: DocumentSnapshot?, kind: String): List<Map<String, Any?>> =
+        (snap?.get(kind) as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+
+    private fun toItems(raw: List<Map<String, Any?>>): List<Item> = raw.mapNotNull { m ->
+        val text = m["t"] as? String ?: return@mapNotNull null
+        val subs = (m["subs"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+        Item(
+            id = m["id"]?.toString() ?: return@mapNotNull null,
+            text = text,
+            done = m["done"] == true,
+            subDone = subs.count { it["done"] == true },
+            subTotal = subs.size,
+        )
+    }.sortedBy { it.done } // 웹앱처럼 완료한 항목은 아래로
+
+    suspend fun load(): WidgetData {
+        val user = FirebaseAuth.getInstance().currentUser ?: return WidgetData(signedIn = false)
+        val now = LocalDate.now()
+        val dk = dayKey(now)
+        val wk = weekKey(now)
+        val d = read(user.uid, dk)
+        val w = read(user.uid, wk)
+        return WidgetData(
+            signedIn = true,
+            today = Period(dk, toItems(rawList(d, "must")), toItems(rawList(d, "want"))),
+            week = Period(wk, toItems(rawList(w, "must")), toItems(rawList(w, "want"))),
+            dateLabel = "${now.monthValue}/${now.dayOfMonth} (${DAYS[now.dayOfWeek.value - 1]})",
+        )
+    }
+
+    /** 체크 토글: 웹앱과 같은 규칙 (상위 완료 → 하위도 모두 완료) */
+    suspend fun toggle(key: String, kind: String, id: String) {
+        val user = FirebaseAuth.getInstance().currentUser ?: return
+        val ref = periods(user.uid).document(key)
+        val snap = read(user.uid, key) ?: return
+        val list = rawList(snap, kind).map { m ->
+            if (m["id"]?.toString() != id) return@map m
+            val done = m["done"] != true
+            val subs = (m["subs"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
+            val newSubs = if (done) subs.map { s -> s.toMutableMap().apply { put("done", true) } } else subs
+            m.toMutableMap().apply { put("done", done); put("subs", newSubs) }
+        }
+        val write = ref.set(
+            mapOf(kind to list, "updated" to FieldValue.serverTimestamp()),
+            SetOptions.merge(),
+        )
+        // 오프라인이면 기기에 먼저 저장되고 연결되면 자동으로 올라감 → 오래 기다리지 않음
+        withTimeoutOrNull(3000) { try { write.await() } catch (e: Exception) { } }
+    }
+}

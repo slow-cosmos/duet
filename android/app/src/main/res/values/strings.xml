@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Duet</string>
+    <string name="widget_name">Duet 오늘·이번 주</string>
+    <string name="widget_desc">오늘과 이번 주의 해야 할 일·하고 싶은 일</string>
+</resources>

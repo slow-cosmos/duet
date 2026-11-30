@@ -1,0 +1,7 @@
+*.p12
+*.jks
+build/
+.gradle/
+local.properties
+build.log
+duet.apk

@@ -1,0 +1,130 @@
+package io.github.slowcosmos.duet
+
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+/** 로그인과 위젯 추가만 하는 작은 화면. 할 일 관리는 웹앱(같은 데이터)에서 */
+class MainActivity : ComponentActivity() {
+    private lateinit var status: TextView
+    private lateinit var signIn: Button
+    private lateinit var signOut: Button
+    private lateinit var addWidget: Button
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val dp = resources.displayMetrics.density
+        fun btn(text: String, dark: Boolean) = Button(this).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 16f
+            setTextColor(if (dark) Color.WHITE else Color.parseColor("#1C1C1F"))
+            background = GradientDrawable().apply {
+                cornerRadius = 14 * dp
+                setColor(Color.parseColor(if (dark) "#1C1C1F" else "#EFEDEA"))
+            }
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, (52 * dp).toInt()).apply { topMargin = (10 * dp).toInt() }
+        }
+
+        val title = TextView(this).apply {
+            text = "Duet"
+            textSize = 30f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#1C1C1F"))
+        }
+        status = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.parseColor("#6B6D75"))
+            setPadding(0, (8 * dp).toInt(), 0, (16 * dp).toInt())
+        }
+        signIn = btn("Google로 로그인", true).apply { setOnClickListener { doSignIn() } }
+        addWidget = btn("홈 화면에 위젯 추가", true).apply { setOnClickListener { pinWidget() } }
+        val openWeb = btn("Duet 열기 (할 일 관리)", false).apply {
+            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))) }
+        }
+        signOut = btn("로그아웃", false).apply { setOnClickListener { doSignOut() } }
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#F7F6F4"))
+            setPadding((28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt())
+            addView(title); addView(status); addView(signIn); addView(addWidget); addView(openWeb); addView(signOut)
+        }
+        setContentView(root, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        refresh()
+    }
+
+    private fun refresh() {
+        val user = FirebaseAuth.getInstance().currentUser
+        if (user == null) {
+            status.text = "웹앱과 같은 Google 계정으로 로그인하면\n위젯에 오늘·이번 주 할 일이 나와요."
+        } else {
+            status.text = "${user.email ?: "로그인됨"} 으로 로그인했어요.\n위젯을 추가하면 바로 보여요."
+        }
+        signIn.visibility = if (user == null) android.view.View.VISIBLE else android.view.View.GONE
+        addWidget.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
+        signOut.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
+        lifecycleScope.launch { try { DuetWidget().updateAll(this@MainActivity) } catch (e: Exception) { } }
+    }
+
+    private fun doSignIn() {
+        val option = GetSignInWithGoogleOption.Builder(getString(R.string.default_web_client_id)).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        lifecycleScope.launch {
+            try {
+                val result = CredentialManager.create(this@MainActivity).getCredential(this@MainActivity, request)
+                val cred = result.credential
+                if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val google = GoogleIdTokenCredential.createFrom(cred.data)
+                    FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
+                }
+            } catch (e: Exception) {
+                status.text = "로그인하지 못했어요: ${e.javaClass.simpleName}\n${e.message ?: ""}"
+                return@launch
+            }
+            refresh()
+        }
+    }
+
+    private fun doSignOut() {
+        FirebaseAuth.getInstance().signOut()
+        lifecycleScope.launch {
+            try { CredentialManager.create(this@MainActivity).clearCredentialState(ClearCredentialStateRequest()) } catch (e: Exception) { }
+            refresh()
+        }
+    }
+
+    private fun pinWidget() {
+        val mgr = getSystemService(AppWidgetManager::class.java)
+        if (mgr != null && mgr.isRequestPinAppWidgetSupported) {
+            mgr.requestPinAppWidget(ComponentName(this, DuetWidgetReceiver::class.java), null, null)
+        } else {
+            status.text = "홈 화면을 길게 눌러 위젯 → Duet을 골라 추가해 주세요."
+        }
+    }
+}
