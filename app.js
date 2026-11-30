@@ -43,6 +43,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 // ---------- 상태 ----------
 let view = 'd', cur = new Date(), cache = {}, user = null, unsub = null, pending = false;
+let trash = [], unsubT = null, purged = false;
 let editing = null, lastDel = null, addingSub = null, calMonth = null, tt;
 let folded = { must: false, want: false };
 try { folded = { ...folded, ...JSON.parse(localStorage.getItem('hy-folded') || '{}') }; } catch (e) {}
@@ -112,19 +113,6 @@ function render() {
   $('board').style.gridTemplateRows = folded.must && folded.want ? 'auto auto' : folded.must ? 'auto minmax(0,1fr)' : folded.want ? 'minmax(0,1fr) auto' : '';
   $('board').style.alignContent = folded.must && folded.want ? 'start' : '';
 
-  // 요약 카드: 선택한 날짜 기준의 일/주/월
-  const now = new Date();
-  const names = {
-    d: keyOf('d', cur) === keyOf('d', now) ? '오늘' : (cur.getMonth() + 1) + '/' + cur.getDate() + ' (' + DAY[cur.getDay()] + ')',
-    w: keyOf('w', cur) === keyOf('w', now) ? '이번 주' : (monday(cur).getMonth() + 1) + '/' + monday(cur).getDate() + ' 주',
-    m: keyOf('m', cur) === keyOf('m', now) ? '이번 달' : (cur.getMonth() + 1) + '월'
-  };
-  $('sum').innerHTML = ['d', 'w', 'm'].map(v => {
-    const dd = get(keyOf(v, cur)), a = stats(dd.must), b = stats(dd.want);
-    return `<button class="card ${view === v ? 'cur' : ''}" data-v="${v}"><b>${names[v]}</b>
-      <div class="row m"><div class="bar"><span style="width:${a.p}%"></span></div><em>${a.d}/${a.n}</em></div>
-      <div class="row w"><div class="bar"><span style="width:${b.p}%"></span></div><em>${b.d}/${b.n}</em></div></button>`;
-  }).join('');
   if ($('calS').classList.contains('open')) renderCal();
   if (addingSub && !typing) { const i = document.querySelector('.subform input'); if (i) i.focus(); }
 }
@@ -170,7 +158,6 @@ $('calS').onclick = e => { if (e.target.id === 'calS') $('calS').classList.remov
 
 // ---------- 조작 ----------
 document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
-$('sum').onclick = e => { const c = e.target.closest('.card'); if (!c) return; view = c.dataset.v; render(); };
 $('prev').onclick = () => { cur = step(view, cur, -1); render(); };
 $('next').onclick = () => { cur = step(view, cur, 1); render(); };
 document.querySelectorAll('.ch').forEach(h => h.onclick = () => {
@@ -280,18 +267,69 @@ $('aNext').onclick = () => {
   const k2 = keyOf(view, step(view, cur, 1)), d2 = get(k2); d2[kind] = [...d2[kind], { ...it, done: false }]; cache[k2] = d2;
   closeSheet(); save(k); save(k2); toast('옮겼어요', false);
 };
+// ---------- 휴지통 (30일 보관) ----------
+const DAY_MS = 864e5, KEEP = 30;
+const tref = id => F.doc(db, 'users', user.uid, 'trash', id);
+function toTrash(entry) {
+  const id = uid(); F.setDoc(tref(id), { ...entry, deletedAt: Date.now() }).catch(() => {}); return id;
+}
 $('aDel').onclick = () => {
   const { k, list, idx, it } = find(editing.id, editing.kind);
   if (editing.sid) {
-    const si = it.subs.findIndex(s => s.id === editing.sid);
-    lastDel = { k, kind: editing.kind, id: it.id, sub: it.subs[si], si };
+    const si = it.subs.findIndex(s => s.id === editing.sid), sub = it.subs[si];
+    const tid = toTrash({ key: k, kind: editing.kind, parentId: it.id, parentT: it.t, sub });
+    lastDel = { tid, k, kind: editing.kind, id: it.id, sub, si };
     setIt(list, idx, { subs: it.subs.filter(s => s.id !== editing.sid) });
-  } else { list.splice(idx, 1); lastDel = { k, kind: editing.kind, it, idx }; }
-  closeSheet(); save(k); toast('삭제했어요', true);
+  } else {
+    list.splice(idx, 1);
+    const tid = toTrash({ key: k, kind: editing.kind, item: it });
+    lastDel = { tid, k, kind: editing.kind, it, idx };
+  }
+  closeSheet(); save(k); toast('휴지통으로 옮겼어요', true);
+};
+function restore(t) {
+  const d = get(t.key); cache[t.key] = d; const l = [...d[t.kind]];
+  if (t.sub) {
+    const i = l.findIndex(x => x.id === t.parentId);
+    if (i >= 0) l[i] = { ...l[i], subs: [...l[i].subs, t.sub], fold: false, done: false };
+    else l.push({ id: uid(), t: t.sub.t, done: t.sub.done, fold: false, subs: [] }); // 상위가 없으면 일반 항목으로
+  } else if (t.item && !l.some(x => x.id === t.item.id)) l.push(t.item);
+  d[t.kind] = l; save(t.key); F.deleteDoc(tref(t.id)).catch(() => {});
+}
+function keyName(k) {
+  const [p, ...r] = k.split('-'); const n = r.map(Number);
+  return p === 'd' ? n[1] + '월 ' + n[2] + '일' : p === 'w' ? n[1] + '/' + n[2] + ' 주' : n[0] + '년 ' + n[1] + '월';
+}
+function renderTrash() {
+  const now = Date.now(), list = [...trash].sort((a, b) => b.deletedAt - a.deletedAt);
+  $('trl').innerHTML = list.length ? list.map(t => {
+    const left = Math.max(1, KEEP - Math.floor((now - t.deletedAt) / DAY_MS));
+    const text = t.sub ? t.sub.t : t.item.t;
+    const where = keyName(t.key) + ' · ' + (t.kind === 'must' ? '해야 할 일' : '하고 싶은 일') + (t.sub ? ' · ' + t.parentT + '의 하위' : '');
+    return `<li class="tr" data-id="${esc(t.id)}"><div><p>${esc(text)}</p><small>${esc(where)} · <span style="white-space:nowrap">${left}일 후 삭제</span></small></div>
+      <button data-t="restore">복원</button><button class="x" data-t="del" aria-label="영구 삭제">삭제</button></li>`;
+  }).join('') : '<li class="empty">휴지통이 비어 있어요</li>';
+  $('trEmpty').hidden = !list.length;
+}
+$('trashBtn').onclick = () => { renderTrash(); $('trashS').classList.add('open'); };
+$('trClose').onclick = () => $('trashS').classList.remove('open');
+$('trashS').onclick = e => {
+  if (e.target.id === 'trashS') { $('trashS').classList.remove('open'); return; }
+  const b = e.target.closest('[data-t]'); if (!b) return;
+  const t = trash.find(x => x.id === b.closest('.tr').dataset.id); if (!t) return;
+  if (b.dataset.t === 'restore') { restore(t); toast('복원했어요', false); }
+  else F.deleteDoc(tref(t.id)).catch(() => {});
+};
+let emptyArm = 0;
+$('trEmpty').onclick = () => {
+  if (Date.now() - emptyArm > 3000) { emptyArm = Date.now(); $('trEmpty').textContent = '한 번 더 누르면 모두 지워져요'; setTimeout(() => $('trEmpty').textContent = '휴지통 비우기', 3000); return; }
+  emptyArm = 0; $('trEmpty').textContent = '휴지통 비우기';
+  trash.forEach(t => F.deleteDoc(tref(t.id)).catch(() => {}));
 };
 function toast(m, undo) { $('tmsg').textContent = m; $('undo').hidden = !undo; $('toast').classList.add('show'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), 4000); }
 $('undo').onclick = () => {
   if (!lastDel) return; const L = lastDel; lastDel = null; const d = get(L.k); cache[L.k] = d;
+  F.deleteDoc(tref(L.tid)).catch(() => {});
   if (L.sub) {
     const i = d[L.kind].findIndex(x => x.id === L.id);
     if (i >= 0) { const subs = [...d[L.kind][i].subs]; subs.splice(L.si, 0, L.sub); d[L.kind][i] = { ...d[L.kind][i], subs }; }
@@ -320,7 +358,8 @@ A.getRedirectResult(auth).catch(e => { $('lerr').textContent = '로그인 실패
 
 A.onAuthStateChanged(auth, u => {
   if (unsub) { unsub(); unsub = null; }
-  user = u; cache = {};
+  if (unsubT) { unsubT(); unsubT = null; }
+  user = u; cache = {}; trash = []; purged = false;
   if (!u) { show('login'); return; }
   const me = $('me'); me.textContent = (u.displayName || u.email || '?').slice(0, 1);
   if (u.photoURL) { const img = new Image(); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => { me.textContent = ''; me.appendChild(img); }; img.src = u.photoURL; }
@@ -331,4 +370,12 @@ A.onAuthStateChanged(auth, u => {
     cache = next; pending = snap.metadata.hasPendingWrites; updSync();
     render(); // 하위 항목 입력 중이면 render()가 목록을 건드리지 않음
   }, e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '연결 오류'));
+  unsubT = F.onSnapshot(F.collection(db, 'users', u.uid, 'trash'), snap => {
+    const cut = Date.now() - KEEP * DAY_MS;
+    trash = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => typeof t.deletedAt === 'number' && t.key && (t.item || t.sub));
+    // 30일 지난 항목은 앱을 열 때 정리
+    if (!purged && !snap.metadata.fromCache) { purged = true; trash.filter(t => t.deletedAt < cut).forEach(t => F.deleteDoc(tref(t.id)).catch(() => {})); }
+    trash = trash.filter(t => t.deletedAt >= cut);
+    if ($('trashS').classList.contains('open')) renderTrash();
+  }, () => {});
 });

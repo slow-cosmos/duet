@@ -1,5 +1,5 @@
 // 앱 화면을 기기에 저장해서 인터넷 없이도 열리게 함
-const VERSION = 'todo-v5';
+const VERSION = 'todo-v6';
 const SHELL = ['./', './index.html', './app.js', './firebase-config.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './maskable-512.png', './apple-touch-icon.png'];
 
@@ -26,7 +26,7 @@ self.addEventListener('fetch', e => {
 
   // Firebase SDK, 글꼴: 저장본 우선 (버전 고정이라 바뀌지 않음)
   if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/') ||
-      url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+      url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com' || url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/gh/orioncactus/pretendard')) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
       if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
