@@ -1,4 +1,4 @@
-// 해야할래 — Firebase(로그인 + Firestore 오프라인 캐시) 기반 PWA
+// Duet — Firebase(로그인 + Firestore 오프라인 캐시) 기반 PWA
 const V = '12.18.0';
 const B = `https://www.gstatic.com/firebasejs/${V}/`;
 const $ = id => document.getElementById(id);
@@ -463,7 +463,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 20'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 21'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
