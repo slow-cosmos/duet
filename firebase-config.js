@@ -1,10 +1,9 @@
-// 이 파일 내용을 전부 지우고, Firebase 화면에 나온 코드를 통째로 붙여넣으세요.
-// (import 줄이나 다른 줄이 같이 들어가도 괜찮아요. firebaseConfig = { ... } 부분만 읽어요.)
+// 해야할래 Firebase 설정 (공개돼도 괜찮은 식별자예요. 데이터 보호는 Firestore 규칙이 담당해요.)
 const firebaseConfig = {
-  apiKey: "여기에_apiKey",
-  authDomain: "여기에_프로젝트ID.firebaseapp.com",
-  projectId: "여기에_프로젝트ID",
-  storageBucket: "여기에_프로젝트ID.firebasestorage.app",
-  messagingSenderId: "여기에_messagingSenderId",
-  appId: "여기에_appId"
+  apiKey: "AIzaSyBQ0AJWVw_vPv7aizkYtxTQf9QeX2J0QOU",
+  authDomain: "haeyahallae.firebaseapp.com",
+  projectId: "haeyahallae",
+  storageBucket: "haeyahallae.firebasestorage.app",
+  messagingSenderId: "844060763443",
+  appId: "1:844060763443:web:33e173520f308a862a8a46"
 };
