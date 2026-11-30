@@ -55,7 +55,7 @@ const UNITS = ['d', 'w', 'm'], UNAME = { d: 'Day', w: 'Week', m: 'Month' };
 // 지금 화면에 보이는 문서들 (All이면 Day·Week·Month 세 개)
 const curKeys = () => view === 'a' ? UNITS.map(v => keyOf(v, cur)) : [keyOf(view, cur)];
 const cleanSubs = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done })) : [];
-const clean = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs) })) : [];
+const clean = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs), ...(/^\d\d:\d\d$/.test(x.time || '') ? { time: x.time } : {}) })) : [];
 const ref = k => F.doc(db, 'users', user.uid, 'periods', k);
 
 function save(k, d = get(k)) {
@@ -86,7 +86,7 @@ function itemHTML(x, kind, key) {
   let h = `<li class="it ${x.done ? 'on' : ''} ${picked ? 'picked' : ''}" data-id="${esc(x.id)}" data-kind="${kind}" data-key="${key}"><div class="ln">
     ${selMode ? `<button class="ck" data-a="pick" aria-label="선택"><span class="pk">${picked ? CK : ''}</span></button>`
       : `<button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>`}
-    <button class="tx" data-a="more">${esc(x.t)}</button>
+    <button class="tx" data-a="more">${x.time ? `<span class="tm">⏰ ${x.time}</span>` : ''}${esc(x.t)}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
     </div>`;
   if ((hasSubs && open) || addingSub === x.id) {
@@ -365,6 +365,9 @@ function openSheet(e) {
   const sub = e.sid ? it.subs.find(s => s.id === e.sid) : null;
   $('edit').value = sub ? sub.t : it.t;
   $('aSub').hidden = !!sub; $('aMove').hidden = !!sub; $('aPick').hidden = !!sub;
+  // 알림 시간: Day 항목만 (날짜가 정해져 있어야 그날 8시·5분 전에 알림)
+  $('aTimeRow').hidden = !!sub || unit !== 'd'; $('aTimeNote').hidden = !!sub || unit === 'd';
+  $('aTime').value = it.time || ''; $('aTimeClear').hidden = !it.time;
   $('aDel').textContent = sub ? '하위 할 일 삭제' : (it.subs.length ? `삭제 (하위 ${it.subs.length}개 포함)` : '삭제');
   $('sheet').classList.add('open');
 }
@@ -383,6 +386,14 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') saveEdit(); };
 $('edit').onkeydown = e => { if (e.key === 'Enter') saveEdit(); };
 ['aSub', 'aMove', 'aPick'].forEach(id => $(id).addEventListener('click', applyEdit, true)); // 먼저 고친 글자 반영
 $('aSub').onclick = () => { const { k, list, idx } = find(editing.id, editing.kind, editing.key); addingSub = editing.id; setIt(list, idx, { fold: false }); closeSheet(); save(k); };
+function setTime(t) {
+  if (!editing) return; const { k, list, idx, it } = find(editing.id, editing.kind, editing.key); if (idx < 0) return;
+  const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k);
+  $('aTimeClear').hidden = !t;
+}
+$('aTime').onchange = () => { if (/^\d\d:\d\d$/.test($('aTime').value)) { setTime($('aTime').value); toast('그날 오전 8시와 ' + $('aTime').value + ' 5분 전에 알려 드려요', false); } };
+$('aTimeClear').onclick = () => { $('aTime').value = ''; setTime(''); };
+
 // 옮기기: 달력을 열고 날짜(Day)·주(Week)·월(Month) 중 누른 곳으로 옮김
 let moving = null;
 $('aMove').onclick = () => {
@@ -509,7 +520,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 28'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 29'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
