@@ -237,7 +237,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 </div></div>
 
 <div class="sheet" id="acct"><div class="panel">
-  <p id="who"></p>
+  <p id="who"></p><p id="ver" style="font-size:12px;margin-top:-6px"></p>
   <div class="acts"><button id="logout" class="del">로그아웃</button><button id="acClose">닫기</button></div>
 </div></div>
 
@@ -245,7 +245,15 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 
 <script type="module" src="app.js"></script>
 <script>
-if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))}
+// 새 버전이 올라오면 자동으로 받아서 한 번 새로고침
+if('serviceWorker' in navigator){
+  let reloaded=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded)return;reloaded=true;location.reload()});
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{
+    r.update();
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')r.update()});
+  }).catch(()=>{}));
+}
 </script>
 </body>
 </html>
