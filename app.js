@@ -1,0 +1,313 @@
+// 해야할래 — Firebase(로그인 + Firestore 오프라인 캐시) 기반 PWA
+const V = '12.18.0';
+const B = `https://www.gstatic.com/firebasejs/${V}/`;
+const $ = id => document.getElementById(id);
+const show = id => ['boot', 'setup', 'login', 'app'].forEach(x => $(x).hidden = x !== id);
+
+// firebase-config.js 는 텍스트로 읽어서 값만 뽑아냄 → Firebase 화면의 코드를 통째로 붙여넣어도 동작
+async function loadConfig() {
+  try {
+    const txt = await (await fetch('./firebase-config.js', { cache: 'no-cache' })).text();
+    const body = (txt.match(/firebaseConfig\s*=\s*\{([\s\S]*?)\}/) || [])[1] || '';
+    const cfg = {};
+    for (const m of body.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']*)["']/g)) cfg[m[1]] = m[2];
+    return cfg;
+  } catch (e) { return {}; }
+}
+const firebaseConfig = await loadConfig();
+if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('여기에') || !firebaseConfig.projectId) { show('setup'); throw new Error('config'); }
+
+const [{ initializeApp }, A, F] = await Promise.all([
+  import(B + 'firebase-app.js'), import(B + 'firebase-auth.js'), import(B + 'firebase-firestore.js')
+]);
+const app = initializeApp(firebaseConfig);
+const auth = A.getAuth(app);
+// 기기에 데이터 캐시: 오프라인에서도 읽기/쓰기, 연결되면 자동 동기화
+const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+
+// ---------- 날짜 / 키 ----------
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const DAY = ['일', '월', '화', '수', '목', '금', '토'];
+const monday = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const keyOf = (v, d) => v === 'd' ? 'd-' + ymd(d) : v === 'w' ? 'w-' + ymd(monday(d)) : 'm-' + d.getFullYear() + '-' + pad(d.getMonth() + 1);
+const md = d => (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+function label(v, d) {
+  if (v === 'd') return md(d) + ' (' + DAY[d.getDay()] + ')';
+  if (v === 'w') { const a = monday(d), b = new Date(a); b.setDate(a.getDate() + 6); return md(a) + ' – ' + (a.getMonth() === b.getMonth() ? b.getDate() + '일' : md(b)); }
+  return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월';
+}
+function step(v, d, n) { const x = new Date(d); if (v === 'd') x.setDate(x.getDate() + n); else if (v === 'w') x.setDate(x.getDate() + 7 * n); else { x.setDate(1); x.setMonth(x.getMonth() + n); } return x; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ---------- 상태 ----------
+let view = 'd', cur = new Date(), cache = {}, user = null, unsub = null, pending = false;
+let editing = null, lastDel = null, addingSub = null, calMonth = null, tt;
+let folded = { must: false, want: false };
+try { folded = { ...folded, ...JSON.parse(localStorage.getItem('hy-folded') || '{}') }; } catch (e) {}
+
+const get = k => cache[k] || { must: [], want: [] };
+const cleanSubs = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done })) : [];
+const clean = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs) })) : [];
+const ref = k => F.doc(db, 'users', user.uid, 'periods', k);
+
+function save(k) {
+  const d = get(k); cache[k] = d;
+  render();
+  // await 하지 않음: 오프라인이면 기기에 먼저 저장되고, 연결되면 서버로 올라감
+  F.setDoc(ref(k), { must: d.must, want: d.want, updated: F.serverTimestamp() })
+    .catch(e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '저장 실패'));
+}
+
+function setSync(cls, t) { $('sync').className = 'sync ' + cls; $('sync').lastChild.textContent = t; }
+function updSync() {
+  if (!navigator.onLine) setSync('wait', '오프라인 · 기기에 저장');
+  else if (pending) setSync('wait', '동기화 중');
+  else setSync('on', '동기화됨');
+}
+addEventListener('online', updSync); addEventListener('offline', updSync);
+
+// ---------- 렌더 ----------
+const stats = l => { const n = l.length, d = l.filter(x => x.done).length; return { n, d, left: n - d, p: n ? Math.round(d / n * 100) : 0 }; };
+const chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+function itemHTML(x, kind) {
+  const ss = stats(x.subs), open = !x.fold;
+  const hasSubs = x.subs.length > 0;
+  let h = `<li class="it ${x.done ? 'on' : ''}" data-id="${esc(x.id)}" data-kind="${kind}"><div class="ln">
+    <button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? '✓' : ''}</i></button>
+    <button class="tx" data-a="toggle">${esc(x.t)}</button>
+    ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
+    <button class="more" data-a="more" aria-label="더보기">⋯</button></div>`;
+  if ((hasSubs && open) || addingSub === x.id) {
+    h += `<ul class="subs">` + x.subs.map(s => `<li class="sub ${s.done ? 'on' : ''}" data-sid="${esc(s.id)}">
+      <button class="ck" data-a="stoggle" aria-label="완료 표시"><i>${s.done ? '✓' : ''}</i></button>
+      <button class="tx" data-a="stoggle">${esc(s.t)}</button>
+      <button class="more" data-a="smore" aria-label="더보기">⋯</button></li>`).join('');
+    h += addingSub === x.id
+      ? `<li><form class="subform" data-id="${esc(x.id)}"><input aria-label="하위 할 일" placeholder="하위 할 일" enterkeyhint="done" maxlength="300"><button>추가</button></form></li>`
+      : `<li><button class="subadd" data-a="addsub">+ 하위 할 일</button></li>`;
+    h += `</ul>`;
+  }
+  return h + '</li>';
+}
+
+function render() {
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
+  $('lbltx').textContent = label(view, cur);
+  const doc = get(keyOf(view, cur));
+  [['must', 'lm', 'cm'], ['want', 'lw', 'cw']].forEach(([kind, lid, cid]) => {
+    const list = doc[kind], s = stats(list);
+    $(cid).innerHTML = s.n ? `${s.n}개 · 남은 <b>${s.left}</b>` : '';
+    const sorted = [...list].sort((a, b) => a.done - b.done);
+    $(lid).innerHTML = sorted.length ? sorted.map(x => itemHTML(x, kind)).join('')
+      : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일'}</li>`;
+    const col = document.querySelector(`.col.${kind}`);
+    col.classList.toggle('folded', folded[kind]);
+    col.querySelector('.ch').setAttribute('aria-expanded', !folded[kind]);
+  });
+  $('board').style.gridTemplateRows = folded.must && folded.want ? 'auto auto' : folded.must ? 'auto minmax(0,1fr)' : folded.want ? 'minmax(0,1fr) auto' : '';
+  $('board').style.alignContent = folded.must && folded.want ? 'start' : '';
+
+  // 요약 카드: 선택한 날짜 기준의 일/주/월
+  const now = new Date();
+  const names = {
+    d: keyOf('d', cur) === keyOf('d', now) ? '오늘' : (cur.getMonth() + 1) + '/' + cur.getDate() + ' (' + DAY[cur.getDay()] + ')',
+    w: keyOf('w', cur) === keyOf('w', now) ? '이번 주' : (monday(cur).getMonth() + 1) + '/' + monday(cur).getDate() + ' 주',
+    m: keyOf('m', cur) === keyOf('m', now) ? '이번 달' : (cur.getMonth() + 1) + '월'
+  };
+  $('sum').innerHTML = ['d', 'w', 'm'].map(v => {
+    const dd = get(keyOf(v, cur)), a = stats(dd.must), b = stats(dd.want);
+    return `<button class="card ${view === v ? 'cur' : ''}" data-v="${v}"><b>${names[v]}</b>
+      <div class="row m"><div class="bar"><span style="width:${a.p}%"></span></div><em>${a.d}/${a.n}</em></div>
+      <div class="row w"><div class="bar"><span style="width:${b.p}%"></span></div><em>${b.d}/${b.n}</em></div></button>`;
+  }).join('');
+  if ($('calS').classList.contains('open')) renderCal();
+  if (addingSub) { const i = document.querySelector('.subform input'); if (i && document.activeElement !== i) i.focus(); }
+}
+
+// ---------- 달력 ----------
+function cntHTML(d) {
+  const a = stats(d.must), b = stats(d.want); let h = '';
+  if (a.n) h += `<span class="r ${a.left ? '' : 'ok'}">${a.left || '✓'}</span>`;
+  if (b.n) h += `<span class="b ${b.left ? '' : 'ok'}">${b.left || '✓'}</span>`;
+  return h;
+}
+function renderCal() {
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  $('cTitle').textContent = y + '년 ' + (m + 1) + '월';
+  const md_ = get('m-' + y + '-' + pad(m + 1)), a = stats(md_.must), b = stats(md_.want);
+  $('cSum').innerHTML = (a.n || b.n) ? `이 달 목표 · <span class="r">해야 ${a.left}/${a.n} 남음</span> · <span class="b">하고 싶은 ${b.left}/${b.n} 남음</span>` : '이 달 목표는 아직 없어요';
+  const first = new Date(y, m, 1), start = monday(first), today = ymd(new Date()), sel = ymd(cur);
+  let h = ['월', '화', '수', '목', '금', '토', '일'].map(x => `<div class="wd">${x}</div>`).join('') + '<div class="wd">주</div>';
+  const d = new Date(start);
+  for (let w = 0; w < 6; w++) {
+    if (w > 0 && d.getMonth() !== m) break;
+    const wkKey = 'w-' + ymd(d);
+    for (let i = 0; i < 7; i++) {
+      const k = ymd(d);
+      h += `<button class="day ${d.getMonth() !== m ? 'out' : ''} ${k === today ? 'tdy' : ''} ${k === sel ? 'sel' : ''}" data-d="${k}" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일"><span class="n">${d.getDate()}</span><span class="cnt">${cntHTML(get('d-' + k))}</span></button>`;
+      d.setDate(d.getDate() + 1);
+    }
+    const wc = cntHTML(get(wkKey));
+    h += `<div class="wk">${wc ? wc.replace(/<\/span><span/g, '</span><span') : ''}</div>`;
+  }
+  $('cal').innerHTML = h;
+}
+$('lbl').onclick = () => { calMonth = new Date(cur.getFullYear(), cur.getMonth(), 1); renderCal(); $('calS').classList.add('open'); };
+$('cPrev').onclick = () => { calMonth.setMonth(calMonth.getMonth() - 1); renderCal(); };
+$('cNext').onclick = () => { calMonth.setMonth(calMonth.getMonth() + 1); renderCal(); };
+$('cal').onclick = e => {
+  const b = e.target.closest('.day'); if (!b) return;
+  const [y, m, d] = b.dataset.d.split('-').map(Number); cur = new Date(y, m - 1, d); view = 'd';
+  $('calS').classList.remove('open'); render();
+};
+$('cToday').onclick = () => { cur = new Date(); view = 'd'; $('calS').classList.remove('open'); render(); };
+$('calS').onclick = e => { if (e.target.id === 'calS') $('calS').classList.remove('open'); };
+
+// ---------- 조작 ----------
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+$('sum').onclick = e => { const c = e.target.closest('.card'); if (!c) return; view = c.dataset.v; render(); };
+$('prev').onclick = () => { cur = step(view, cur, -1); render(); };
+$('next').onclick = () => { cur = step(view, cur, 1); render(); };
+document.querySelectorAll('.ch').forEach(h => h.onclick = () => {
+  const k = h.dataset.fold; folded[k] = !folded[k];
+  try { localStorage.setItem('hy-folded', JSON.stringify(folded)); } catch (e) {}
+  render();
+});
+let sx = null, sy = null;
+$('board').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+$('board').addEventListener('touchend', e => {
+  if (sx === null) return; const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+  if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2 && !document.activeElement.matches('input')) { cur = step(view, cur, dx < 0 ? 1 : -1); render(); }
+}, { passive: true });
+
+document.querySelectorAll('form.add').forEach(f => f.onsubmit = e => {
+  e.preventDefault(); const inp = f.querySelector('input'), t = inp.value.trim(); if (!t) return;
+  const k = keyOf(view, cur), d = get(k); d[f.dataset.k] = [...d[f.dataset.k], { id: uid(), t, done: false, fold: false, subs: [] }]; cache[k] = d;
+  inp.value = ''; save(k);
+});
+function find(id, kind) { const k = keyOf(view, cur), d = get(k); cache[k] = d; const list = d[kind]; const idx = list.findIndex(x => x.id === id); return { k, d, list, idx, it: list[idx] }; }
+const setIt = (list, idx, patch) => { list[idx] = { ...list[idx], ...patch }; return list[idx]; };
+
+$('board').addEventListener('submit', e => {
+  const f = e.target.closest('.subform'); if (!f) return; e.preventDefault();
+  const t = f.querySelector('input').value.trim(); const kind = f.closest('.col').dataset.kind;
+  const { k, list, idx, it } = find(f.dataset.id, kind); if (idx < 0) return;
+  if (!t) { addingSub = null; render(); return; }
+  setIt(list, idx, { subs: [...it.subs, { id: uid(), t, done: false }], fold: false, done: false });
+  save(k); // 입력칸은 열어둬서 연달아 추가 가능
+});
+$('board').addEventListener('focusout', e => {
+  const f = e.target.closest('.subform'); if (!f) return;
+  setTimeout(() => { if (addingSub && !f.contains(document.activeElement) && !f.querySelector('input').value.trim()) { addingSub = null; render(); } }, 150);
+});
+$('board').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const li = b.closest('.it'); const kind = li.dataset.kind;
+  const { k, list, idx, it } = find(li.dataset.id, kind); if (idx < 0) return;
+  const a = b.dataset.a;
+  if (a === 'toggle') {
+    const done = !it.done; // 상위 완료 → 하위도 모두 완료
+    setIt(list, idx, { done, subs: done ? it.subs.map(s => ({ ...s, done: true })) : it.subs }); save(k);
+  } else if (a === 'fold') { setIt(list, idx, { fold: !it.fold }); save(k); }
+  else if (a === 'more') openSheet({ id: it.id, kind });
+  else if (a === 'addsub') { addingSub = it.id; render(); }
+  else {
+    const sid = b.closest('.sub').dataset.sid, si = it.subs.findIndex(s => s.id === sid); if (si < 0) return;
+    if (a === 'stoggle') {
+      const subs = it.subs.map((s, i) => i === si ? { ...s, done: !s.done } : s);
+      setIt(list, idx, { subs, done: subs.every(s => s.done) }); save(k); // 하위 모두 완료 → 상위 자동 완료
+    } else if (a === 'smore') openSheet({ id: it.id, kind, sid });
+  }
+});
+
+const nextName = { d: '내일로 미루기', w: '다음 주로 미루기', m: '다음 달로 미루기' };
+function openSheet(e) {
+  const { it } = find(e.id, e.kind); editing = e;
+  const sub = e.sid ? it.subs.find(s => s.id === e.sid) : null;
+  $('edit').value = sub ? sub.t : it.t;
+  $('aSub').hidden = !!sub; $('aMove').hidden = !!sub; $('aNext').hidden = !!sub;
+  $('aMove').textContent = e.kind === 'must' ? '→ 하고 싶은 일로 옮기기' : '→ 해야 할 일로 옮기기';
+  $('aNext').textContent = nextName[view];
+  $('aDel').textContent = sub ? '하위 할 일 삭제' : (it.subs.length ? `삭제 (하위 ${it.subs.length}개 포함)` : '삭제');
+  $('sheet').classList.add('open');
+}
+const closeSheet = () => { $('sheet').classList.remove('open'); editing = null; };
+$('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+function saveEdit() {
+  const { k, list, idx, it } = find(editing.id, editing.kind); const t = $('edit').value.trim();
+  if (t && idx >= 0) {
+    if (editing.sid) setIt(list, idx, { subs: it.subs.map(s => s.id === editing.sid ? { ...s, t } : s) });
+    else setIt(list, idx, { t });
+    save(k);
+  }
+  closeSheet();
+}
+$('aSave').onclick = saveEdit; $('edit').onkeydown = e => { if (e.key === 'Enter') saveEdit(); };
+$('aSub').onclick = () => { const { k, list, idx } = find(editing.id, editing.kind); addingSub = editing.id; setIt(list, idx, { fold: false }); closeSheet(); save(k); };
+$('aMove').onclick = () => {
+  const { k, d, list, idx } = find(editing.id, editing.kind); const other = editing.kind === 'must' ? 'want' : 'must';
+  const [it] = list.splice(idx, 1); d[other] = [...d[other], it]; closeSheet(); save(k);
+};
+$('aNext').onclick = () => {
+  const { k, list, idx } = find(editing.id, editing.kind); const kind = editing.kind; const [it] = list.splice(idx, 1);
+  const k2 = keyOf(view, step(view, cur, 1)), d2 = get(k2); d2[kind] = [...d2[kind], { ...it, done: false }]; cache[k2] = d2;
+  closeSheet(); save(k); save(k2); toast('옮겼어요', false);
+};
+$('aDel').onclick = () => {
+  const { k, list, idx, it } = find(editing.id, editing.kind);
+  if (editing.sid) {
+    const si = it.subs.findIndex(s => s.id === editing.sid);
+    lastDel = { k, kind: editing.kind, id: it.id, sub: it.subs[si], si };
+    setIt(list, idx, { subs: it.subs.filter(s => s.id !== editing.sid) });
+  } else { list.splice(idx, 1); lastDel = { k, kind: editing.kind, it, idx }; }
+  closeSheet(); save(k); toast('삭제했어요', true);
+};
+function toast(m, undo) { $('tmsg').textContent = m; $('undo').hidden = !undo; $('toast').classList.add('show'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), 4000); }
+$('undo').onclick = () => {
+  if (!lastDel) return; const L = lastDel; lastDel = null; const d = get(L.k); cache[L.k] = d;
+  if (L.sub) {
+    const i = d[L.kind].findIndex(x => x.id === L.id);
+    if (i >= 0) { const subs = [...d[L.kind][i].subs]; subs.splice(L.si, 0, L.sub); d[L.kind][i] = { ...d[L.kind][i], subs }; }
+  } else { const l = [...d[L.kind]]; l.splice(L.idx, 0, L.it); d[L.kind] = l; }
+  $('toast').classList.remove('show'); save(L.k);
+};
+
+// ---------- 계정 ----------
+$('me').onclick = () => { $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('acClose').onclick = () => $('acct').classList.remove('open');
+$('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
+$('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
+
+const provider = new A.GoogleAuthProvider();
+provider.setCustomParameters({ prompt: 'select_account' });
+$('gsign').onclick = async () => {
+  $('lerr').textContent = '';
+  if (!navigator.onLine) { $('lerr').textContent = '처음 로그인은 인터넷 연결이 필요해요.'; return; }
+  try { await A.signInWithPopup(auth, provider); }
+  catch (e) {
+    if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') { await A.signInWithRedirect(auth, provider); }
+    else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') $('lerr').textContent = '로그인 실패: ' + (e.code || e.message);
+  }
+};
+A.getRedirectResult(auth).catch(e => { $('lerr').textContent = '로그인 실패: ' + (e.code || e.message); });
+
+A.onAuthStateChanged(auth, u => {
+  if (unsub) { unsub(); unsub = null; }
+  user = u; cache = {};
+  if (!u) { show('login'); return; }
+  const me = $('me'); me.textContent = (u.displayName || u.email || '?').slice(0, 1);
+  if (u.photoURL) { const img = new Image(); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => { me.textContent = ''; me.appendChild(img); }; img.src = u.photoURL; }
+  show('app'); render(); updSync();
+  unsub = F.onSnapshot(F.collection(db, 'users', u.uid, 'periods'), { includeMetadataChanges: true }, snap => {
+    const next = {};
+    snap.docs.forEach(d => { const x = d.data(); next[d.id] = { must: clean(x.must), want: clean(x.want) }; });
+    cache = next; pending = snap.metadata.hasPendingWrites; updSync();
+    // 입력 중일 땐 화면을 다시 그리지 않음(입력 내용 보호)
+    const ae = document.activeElement;
+    if (ae && ae.matches('.subform input') && ae.value) return;
+    render();
+  }, e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '연결 오류'));
+});
