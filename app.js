@@ -55,8 +55,8 @@ const cleanSubs = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'str
 const clean = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs) })) : [];
 const ref = k => F.doc(db, 'users', user.uid, 'periods', k);
 
-function save(k) {
-  const d = get(k); cache[k] = d;
+function save(k, d = get(k)) {
+  cache[k] = d;
   render();
   // await 하지 않음: 오프라인이면 기기에 먼저 저장되고, 연결되면 서버로 올라감
   F.setDoc(ref(k), { must: d.must, want: d.want, updated: F.serverTimestamp() })
@@ -346,6 +346,12 @@ function openSheet(e) {
   $('edit').value = sub ? sub.t : it.t;
   $('aSub').hidden = !!sub; $('aNext').hidden = !!sub; $('aPick').hidden = !!sub;
   $('aNext').textContent = nextName[view];
+  // 다른 단위(Day/Week/Month)로 옮기기: 지금 보고 있는 날짜 기준
+  const others = ['d', 'w', 'm'].filter(v => v !== view);
+  [['aToA', others[0]], ['aToB', others[1]]].forEach(([bid, v]) => {
+    const b = $(bid); b.hidden = !!sub; b.dataset.to = v;
+    b.textContent = '→ ' + { d: 'Day', w: 'Week', m: 'Month' }[v] + '로 옮기기 (' + label(v, cur) + ')';
+  });
   $('aDel').textContent = sub ? '하위 할 일 삭제' : (it.subs.length ? `삭제 (하위 ${it.subs.length}개 포함)` : '삭제');
   $('sheet').classList.add('open');
 }
@@ -362,12 +368,18 @@ function applyEdit() {
 function saveEdit() { applyEdit(); closeSheet(); }
 $('sheet').onclick = e => { if (e.target.id === 'sheet') saveEdit(); };
 $('edit').onkeydown = e => { if (e.key === 'Enter') saveEdit(); };
-['aSub', 'aNext', 'aPick'].forEach(id => $(id).addEventListener('click', applyEdit, true)); // 먼저 고친 글자 반영
+['aSub', 'aNext', 'aPick', 'aToA', 'aToB'].forEach(id => $(id).addEventListener('click', applyEdit, true)); // 먼저 고친 글자 반영
 $('aSub').onclick = () => { const { k, list, idx } = find(editing.id, editing.kind); addingSub = editing.id; setIt(list, idx, { fold: false }); closeSheet(); save(k); };
+['aToA', 'aToB'].forEach(bid => $(bid).onclick = () => {
+  const to = $(bid).dataset.to; const { k, list, idx } = find(editing.id, editing.kind); const kind = editing.kind;
+  const [it] = list.splice(idx, 1);
+  const d1 = get(k), k2 = keyOf(to, cur), d2 = get(k2); d2[kind] = [...d2[kind], it]; cache[k2] = d2;
+  closeSheet(); save(k, d1); save(k2, d2); toast({ d: 'Day', w: 'Week', m: 'Month' }[to] + '로 옮겼어요', false);
+});
 $('aNext').onclick = () => {
   const { k, list, idx } = find(editing.id, editing.kind); const kind = editing.kind; const [it] = list.splice(idx, 1);
   const k2 = keyOf(view, step(view, cur, 1)), d2 = get(k2); d2[kind] = [...d2[kind], { ...it, done: false }]; cache[k2] = d2;
-  closeSheet(); save(k); save(k2); toast('옮겼어요', false);
+  const d1 = get(k); closeSheet(); save(k, d1); save(k2, d2); toast('옮겼어요', false);
 };
 // ---------- 휴지통 (30일 보관) ----------
 const DAY_MS = 864e5, KEEP = 30;
@@ -470,7 +482,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 23'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 24'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
