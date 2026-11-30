@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -17,6 +18,7 @@ import android.widget.Switch
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -35,6 +37,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var signIn: Button
     private lateinit var signOut: Button
     private lateinit var addWidget: Button
+    private lateinit var notiBtn: Button
+    private val askNoti = registerForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,17 +78,19 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { startActivity(webIntent()) }
         }
         signOut = btn("로그아웃", false).apply { setOnClickListener { doSignOut() } }
+        notiBtn = btn("할 일 알림 허용하기", true).apply { setOnClickListener { askNotiPermission() } }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#F7F6F4"))
             setPadding((28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt(), (28 * dp).toInt())
-            addView(title); addView(status); addView(signIn); addView(addWidget); addView(openWeb)
+            addView(title); addView(status); addView(signIn); addView(notiBtn); addView(addWidget); addView(openWeb)
             addView(settingsView(dp))
             addView(signOut)
         }
-        setContentView(root, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; setBackgroundColor(Color.parseColor("#F7F6F4")); addView(root) }, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        Reminders.ensureChannel(this)
         refresh()
     }
 
@@ -145,7 +151,13 @@ class MainActivity : ComponentActivity() {
         signIn.visibility = if (user == null) android.view.View.VISIBLE else android.view.View.GONE
         addWidget.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
         signOut.visibility = if (user != null) android.view.View.VISIBLE else android.view.View.GONE
+        notiBtn.visibility = if (user != null && !Reminders.canNotify(this)) android.view.View.VISIBLE else android.view.View.GONE
+        if (user != null) Reminders.syncSoon(this)
         updateWidgets()
+    }
+
+    private fun askNotiPermission() {
+        if (Build.VERSION.SDK_INT >= 33) askNoti.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun doSignIn() {
@@ -158,6 +170,7 @@ class MainActivity : ComponentActivity() {
                 if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val google = GoogleIdTokenCredential.createFrom(cred.data)
                     FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await()
+                    if (!Reminders.canNotify(this@MainActivity)) askNotiPermission()
                 }
             } catch (e: Exception) {
                 status.text = "로그인하지 못했어요: ${e.javaClass.simpleName}\n${e.message ?: ""}"

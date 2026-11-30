@@ -124,6 +124,7 @@ private fun parse(s: String?): WidgetData? = try {
 
 /** 선택한 탭의 데이터를 불러와 위젯 상태에 저장 */
 suspend fun loadInto(c: Context, id: GlanceId) {
+    Reminders.schedulePeriodic(c) // 위젯이 살아 있으면 알림 동기화도 계속
     val prefs = getAppWidgetState(c, PreferencesGlanceStateDefinition, id)
     val views = Settings.views(c)
     val tab = prefs[TabKey]?.takeIf { it in views } ?: views.first()

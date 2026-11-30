@@ -41,7 +41,7 @@ object Repo {
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("periods")
 
     /** 인터넷이 없으면 기기에 저장된 값으로 */
-    private suspend fun read(uid: String, key: String): DocumentSnapshot? {
+    suspend fun read(uid: String, key: String): DocumentSnapshot? {
         val ref = periods(uid).document(key)
         return withTimeoutOrNull(8000) {
             try { ref.get().await() } catch (e: Exception) { null }
@@ -49,7 +49,7 @@ object Repo {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun rawList(snap: DocumentSnapshot?, kind: String): List<Map<String, Any?>> =
+    fun rawList(snap: DocumentSnapshot?, kind: String): List<Map<String, Any?>> =
         (snap?.get(kind) as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
 
     private fun toItems(raw: List<Map<String, Any?>>): List<Item> = raw.mapNotNull { m ->
