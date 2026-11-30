@@ -67,6 +67,7 @@ import java.util.concurrent.TimeUnit
 
 // 웹앱과 같은 펄·무채색 테마
 private val Bg = DayNight(day = Color(0xFFFFFFFF), night = Color(0xFF121316))
+private val Blur = DayNight(day = Color(0xFFDCDAD6), night = Color(0xFF3A3A40))
 private val Paper = DayNight(day = Color(0xFFF4F4F2), night = Color(0xFF1D1E22))
 private val Card = DayNight(day = Color(0xFFFFFFFF), night = Color(0xFF121316))
 private val Ink = DayNight(day = Color(0xFF17181C), night = Color(0xFFEDEDEE))
@@ -216,7 +217,7 @@ fun webIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))
 // ---------- 화면 (웹앱 모양 그대로: 제목줄 · Day/Week/Month 탭 · 위아래 두 섹션) ----------
 @Composable
 private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?) {
-    Column(modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(22.dp).padding(10.dp).clickable(openWeb())) {
+    Column(modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(android.R.dimen.system_app_widget_background_radius).padding(8.dp).clickable(openWeb())) {
         Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Duet", style = TextStyle(color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
             Spacer(GlanceModifier.width(10.dp))
@@ -238,12 +239,54 @@ private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: B
             data == null -> Message("불러오는 중…", actionRunCallback<RefreshAction>())
             !data.signedIn -> Message("Duet 위젯 설정에서 Google로 로그인해 주세요", actionStartActivity<MainActivity>())
             data.error != null -> Message(data.error, actionRunCallback<RefreshAction>())
-            hidden -> Message("눌러서 보기", actionRunCallback<RevealAction>(), covered = true)
+            hidden -> Hidden(data)
             else -> data.period?.let { p ->
                 Section("해야 할 일", p.key, "must", p.must, MustBg, MustInk, MustC)
                 Spacer(GlanceModifier.height(6.dp))
                 Section("하고 싶은 일", p.key, "want", p.want, WantBg, WantInk, WantC)
             }
+        }
+    }
+}
+
+/** 가린 상태: 글자 대신 흐린 막대를 그려서 블러처럼 보이게, 가운데 '눌러서 보기' */
+@Composable
+private fun androidx.glance.layout.ColumnScope.Hidden(data: WidgetData) {
+    val p = data.period
+    Box(
+        modifier = GlanceModifier.fillMaxWidth().defaultWeight().clickable(actionRunCallback<RevealAction>()),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(modifier = GlanceModifier.fillMaxSize()) {
+            BlurSection(p?.must ?: emptyList(), MustBg)
+            Spacer(GlanceModifier.height(6.dp))
+            BlurSection(p?.want ?: emptyList(), WantBg)
+        }
+        Row(
+            modifier = GlanceModifier.background(Ink).cornerRadius(20.dp).padding(horizontal = 16.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(ImageProvider(R.drawable.ic_hide), contentDescription = null, colorFilter = ColorFilter.tint(Bg), modifier = GlanceModifier.size(18.dp))
+            Spacer(GlanceModifier.width(6.dp))
+            Text("눌러서 보기", style = TextStyle(color = Bg, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+        }
+    }
+}
+
+@Composable
+private fun androidx.glance.layout.ColumnScope.BlurSection(list: List<Item>, bg: ColorProvider) {
+    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(16.dp).padding(10.dp)) {
+        Box(modifier = GlanceModifier.width(90.dp).height(12.dp).background(Blur).cornerRadius(6.dp)) {}
+        Spacer(GlanceModifier.height(10.dp))
+        val n = list.size.coerceIn(2, 5)
+        for (i in 0 until n) {
+            val w = listOf(170, 120, 150, 100, 140)[i]
+            Row(modifier = GlanceModifier.fillMaxWidth().background(Card).cornerRadius(10.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = GlanceModifier.size(14.dp).background(Blur).cornerRadius(4.dp)) {}
+                Spacer(GlanceModifier.width(10.dp))
+                Box(modifier = GlanceModifier.width(w.dp).height(10.dp).background(Blur).cornerRadius(5.dp)) {}
+            }
+            Spacer(GlanceModifier.height(4.dp))
         }
     }
 }
