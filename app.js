@@ -78,14 +78,13 @@ function itemHTML(x, kind) {
   const hasSubs = x.subs.length > 0;
   let h = `<li class="it ${x.done ? 'on' : ''}" data-id="${esc(x.id)}" data-kind="${kind}"><div class="ln">
     <button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? '✓' : ''}</i></button>
-    <button class="tx" data-a="toggle">${esc(x.t)}</button>
+    <button class="tx" data-a="more">${esc(x.t)}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
-    <button class="more" data-a="more" aria-label="더보기">⋯</button></div>`;
+    </div>`;
   if ((hasSubs && open) || addingSub === x.id) {
     h += `<ul class="subs">` + x.subs.map(s => `<li class="sub ${s.done ? 'on' : ''}" data-sid="${esc(s.id)}">
       <button class="ck" data-a="stoggle" aria-label="완료 표시"><i>${s.done ? '✓' : ''}</i></button>
-      <button class="tx" data-a="stoggle">${esc(s.t)}</button>
-      <button class="more" data-a="smore" aria-label="더보기">⋯</button></li>`).join('');
+      <button class="tx" data-a="smore">${esc(s.t)}</button></li>`).join('');
     h += addingSub === x.id
       ? `<li><form class="subform" data-id="${esc(x.id)}"><input aria-label="하위 할 일" placeholder="하위 할 일" enterkeyhint="enter" maxlength="300"><button>추가</button></form></li>`
       : `<li><button class="subadd" data-a="addsub">+ 하위 할 일</button></li>`;
@@ -196,7 +195,7 @@ function addSub(f) {
   setIt(list, idx, { subs: [...it.subs, s], fold: false, done: false });
   // 입력칸은 그대로 두고(키보드 유지) 새 하위 항목만 끼워 넣음 → 연달아 추가 가능
   const li = document.createElement('li'); li.className = 'sub'; li.dataset.sid = s.id;
-  li.innerHTML = `<button class="ck" data-a="stoggle" aria-label="완료 표시"><i></i></button><button class="tx" data-a="stoggle"></button><button class="more" data-a="smore" aria-label="더보기">⋯</button>`;
+  li.innerHTML = `<button class="ck" data-a="stoggle" aria-label="완료 표시"><i></i></button><button class="tx" data-a="smore"></button>`;
   li.querySelector('.tx').textContent = t;
   f.closest('li').before(li);
   f.querySelector('input').value = '';
