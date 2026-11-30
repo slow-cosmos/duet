@@ -140,23 +140,25 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .acts button{height:48px;border-radius:12px;background:var(--paper);text-align:left;padding:0 14px;font-size:15px}
 .acts .del{color:var(--mustink)}
 
-.calh{display:flex;align-items:center;gap:4px;margin-bottom:4px}
-.calh b{flex:1;font-size:19px;text-align:center}
-.calsum{font-size:13px;color:var(--mute);text-align:center;margin-bottom:10px}
-.calsum .r{color:var(--mustink);font-weight:600}.calsum .b{color:var(--wantink);font-weight:600}
-.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 34px;gap:2px}
+.calh{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.mbtn{flex:1;min-height:52px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.mbtn b{font-size:19px}
+.mbtn.sel,.wk.sel{background:var(--paper);outline:2px solid var(--ink);outline-offset:-2px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) 40px;gap:2px}
 .cal .wd{font-size:12px;color:var(--mute);text-align:center;padding:4px 0}
-.cal .wd:nth-child(6){color:var(--wantink)}.cal .wd:nth-child(7){color:var(--mustink)}
-.day{height:56px;border-radius:10px;display:flex;flex-direction:column;align-items:center;padding-top:5px;gap:2px;font-size:15px;font-variant-numeric:tabular-nums}
+.cal .wd:nth-child(6),.cal .wd:nth-child(7){color:var(--ink);font-weight:600}
+.day,.wk{height:58px;border-radius:10px;display:flex;flex-direction:column;align-items:center;padding-top:5px;gap:3px;font-size:15px;font-variant-numeric:tabular-nums}
 .day.out{color:var(--mute);opacity:.45}
-.day.tdy .n{background:var(--ink);color:var(--bg);border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-weight:700}
+.day .n,.wk .n{width:26px;height:26px;display:grid;place-items:center;line-height:1}
+.day.tdy .n{background:var(--ink);color:var(--bg);border-radius:50%;font-weight:700}
 .day.sel{background:var(--paper);outline:2px solid var(--ink);outline-offset:-2px}
-.day .n{width:26px;height:26px;display:grid;place-items:center;line-height:1}
-.cnt{display:flex;gap:3px;font-size:11px;font-weight:700;line-height:1}
-.cnt .r{color:var(--mustink)}.cnt .b{color:var(--wantink)}
-.cnt .ok{opacity:.45}
-.wk{height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700;border-left:1px solid var(--line);line-height:1}
-.wk .r{color:var(--mustink)}.wk .b{color:var(--wantink)}
+.wk{border-left:1px solid var(--line);border-radius:0 10px 10px 0}
+.wk .n{font-size:11px;color:var(--mute);font-weight:600}
+.cnt{display:flex;gap:2px;min-height:15px}
+.p{min-width:15px;height:15px;padding:0 3px;border-radius:8px;font-size:10px;font-weight:700;font-style:normal;display:inline-grid;place-items:center;line-height:1}
+.p.r{background:var(--must);color:var(--mustfg)}.p.b{background:var(--want);color:var(--wantfg)}
+.p.ok{opacity:.3}
+.calnote{font-size:12px;color:var(--mute);text-align:center;margin-top:10px}
 .legend{display:flex;gap:12px;justify-content:center;font-size:12px;color:var(--mute);margin-top:10px}
 .legend .r{color:var(--mustink);font-weight:700}.legend .b{color:var(--wantink);font-weight:700}
 .calgo{margin-top:10px;width:100%;height:46px;border-radius:12px;background:var(--paper);font-weight:600}
@@ -179,7 +181,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .gbtn svg{width:20px;height:20px;background:#fff;border-radius:50%;padding:2px}
 .err{color:var(--mustink);font-size:14px;margin-top:12px;min-height:1.5em}
 @media(prefers-reduced-motion:reduce){.bar span,.fold svg,.ch .chev{transition:none}}
-@media(max-width:360px){#app{padding-inline:8px}.col{padding-inline:5px}.tx{font-size:13.5px}.day{height:50px}.wk{height:50px}}
+@media(max-width:360px){#app{padding-inline:8px}.col{padding-inline:5px}.tx{font-size:13.5px}.day,.wk{height:52px}}
 </style>
 </head>
 <body>
@@ -235,11 +237,11 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 <div class="sheet" id="calS"><div class="panel">
   <div class="calh">
     <button class="ib" id="cPrev" aria-label="이전 달">‹</button>
-    <b id="cTitle"></b>
+    <button class="mbtn" id="cMonth"><b id="cTitle"></b><span class="cnt" id="cSum"></span></button>
     <button class="ib" id="cNext" aria-label="다음 달">›</button>
   </div>
-  <div class="calsum" id="cSum"></div>
   <div class="cal" id="cal"></div>
+  <p class="calnote">날짜·주·월을 누르면 그 기간으로 이동해요</p>
   <button class="calgo" id="cToday">오늘로 가기</button>
 </div></div>
 

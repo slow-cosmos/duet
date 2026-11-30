@@ -123,40 +123,48 @@ function render() {
 }
 
 // ---------- 달력 ----------
+// 일·주·월 모두 같은 모양: 진한 배지 = 해야 할 일 남은 개수, 연한 배지 = 하고 싶은 일, 다 하면 흐린 ✓
 function cntHTML(d) {
   const a = stats(d.must), b = stats(d.want); let h = '';
-  if (a.n) h += `<span class="r ${a.left ? '' : 'ok'}">${a.left || '✓'}</span>`;
-  if (b.n) h += `<span class="b ${b.left ? '' : 'ok'}">${b.left || '✓'}</span>`;
+  if (a.n) h += `<i class="p r ${a.left ? '' : 'ok'}">${a.left || '✓'}</i>`;
+  if (b.n) h += `<i class="p b ${b.left ? '' : 'ok'}">${b.left || '✓'}</i>`;
   return h;
 }
 function renderCal() {
-  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const y = calMonth.getFullYear(), m = calMonth.getMonth(), mk = 'm-' + y + '-' + pad(m + 1);
   $('cTitle').textContent = y + '년 ' + (m + 1) + '월';
-  const md_ = get('m-' + y + '-' + pad(m + 1)), a = stats(md_.must), b = stats(md_.want);
-  $('cSum').innerHTML = (a.n || b.n) ? `이 달 목표 · <span class="r">해야 ${a.left}/${a.n} 남음</span> · <span class="b">하고 싶은 ${b.left}/${b.n} 남음</span>` : '이 달 목표는 아직 없어요';
-  const first = new Date(y, m, 1), start = monday(first), today = ymd(new Date()), sel = ymd(cur);
+  $('cSum').innerHTML = cntHTML(get(mk));
+  $('cMonth').classList.toggle('sel', view === 'm' && keyOf('m', cur) === mk);
+  $('cMonth').setAttribute('aria-label', (m + 1) + '월 보기');
+  const start = monday(new Date(y, m, 1)), today = ymd(new Date());
+  const selD = view === 'd' ? ymd(cur) : '', selW = view === 'w' ? keyOf('w', cur) : '';
   let h = ['월', '화', '수', '목', '금', '토', '일'].map(x => `<div class="wd">${x}</div>`).join('') + '<div class="wd">주</div>';
   const d = new Date(start);
   for (let w = 0; w < 6; w++) {
     if (w > 0 && d.getMonth() !== m) break;
-    const wkKey = 'w-' + ymd(d);
+    const wkKey = 'w-' + ymd(d), wkStart = ymd(d), wkNo = w + 1;
     for (let i = 0; i < 7; i++) {
       const k = ymd(d);
-      h += `<button class="day ${d.getMonth() !== m ? 'out' : ''} ${k === today ? 'tdy' : ''} ${k === sel ? 'sel' : ''}" data-d="${k}" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일"><span class="n">${d.getDate()}</span><span class="cnt">${cntHTML(get('d-' + k))}</span></button>`;
+      h += `<button class="day ${d.getMonth() !== m ? 'out' : ''} ${k === today ? 'tdy' : ''} ${k === selD ? 'sel' : ''}" data-d="${k}" aria-label="${d.getMonth() + 1}월 ${d.getDate()}일 보기"><span class="n">${d.getDate()}</span><span class="cnt">${cntHTML(get('d-' + k))}</span></button>`;
       d.setDate(d.getDate() + 1);
     }
-    const wc = cntHTML(get(wkKey));
-    h += `<div class="wk">${wc ? wc.replace(/<\/span><span/g, '</span><span') : ''}</div>`;
+    h += `<button class="wk ${wkKey === selW ? 'sel' : ''}" data-w="${wkStart}" aria-label="${wkNo}주차 보기"><span class="n">${wkNo}주</span><span class="cnt">${cntHTML(get(wkKey))}</span></button>`;
   }
   $('cal').innerHTML = h;
 }
+const goTo = (v, date) => { view = v; cur = date; selMode = false; sel = new Set(); $('calS').classList.remove('open'); render(); };
+const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+$('cMonth').onclick = () => {
+  const now = new Date(), same = now.getFullYear() === calMonth.getFullYear() && now.getMonth() === calMonth.getMonth();
+  goTo('m', same ? now : new Date(calMonth));
+};
 $('lbl').onclick = () => { calMonth = new Date(cur.getFullYear(), cur.getMonth(), 1); renderCal(); $('calS').classList.add('open'); };
 $('cPrev').onclick = () => { calMonth.setMonth(calMonth.getMonth() - 1); renderCal(); };
 $('cNext').onclick = () => { calMonth.setMonth(calMonth.getMonth() + 1); renderCal(); };
 $('cal').onclick = e => {
-  const b = e.target.closest('.day'); if (!b) return;
-  const [y, m, d] = b.dataset.d.split('-').map(Number); cur = new Date(y, m - 1, d); view = 'd';
-  $('calS').classList.remove('open'); render();
+  const day = e.target.closest('.day'), wk = e.target.closest('.wk');
+  if (day) goTo('d', parseYmd(day.dataset.d));
+  else if (wk) goTo('w', parseYmd(wk.dataset.w));
 };
 $('cToday').onclick = () => { cur = new Date(); view = 'd'; $('calS').classList.remove('open'); render(); };
 $('calS').onclick = e => { if (e.target.id === 'calS') $('calS').classList.remove('open'); };
@@ -449,7 +457,6 @@ document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => {
 });
 [$('prev'), $('next'), $('cToday')].forEach(b => b.addEventListener('click', () => { if (selMode) exitSel(); }, true));
 document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { selMode = false; sel = new Set(); }, true));
-$('cal').addEventListener('click', () => { selMode = false; sel = new Set(); }, true);
 
 $('undo').onclick = () => {
   if (!lastDel) return; const L = lastDel; lastDel = null; const d = get(L.k); cache[L.k] = d;
@@ -463,7 +470,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 21'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 22'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
