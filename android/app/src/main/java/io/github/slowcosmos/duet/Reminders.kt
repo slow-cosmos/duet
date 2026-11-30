@@ -69,11 +69,11 @@ object Reminders {
         )
     }
 
-    fun syncSoon(c: Context) {
+    fun syncSoon(c: Context, delaySec: Long = 0) {
         schedulePeriodic(c)
         WorkManager.getInstance(c).enqueueUniqueWork(
             "duet-reminders-now", ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<ReminderSyncWorker>().build(),
+            OneTimeWorkRequestBuilder<ReminderSyncWorker>().setInitialDelay(delaySec, TimeUnit.SECONDS).build(),
         )
     }
 

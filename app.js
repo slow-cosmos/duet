@@ -269,6 +269,7 @@ $('board').addEventListener('click', e => {
   if (a === 'toggle') {
     const done = !it.done; // 상위 완료 → 하위도 모두 완료
     setIt(list, idx, { done, subs: done ? it.subs.map(s => ({ ...s, done: true })) : it.subs }); save(k);
+    if (it.time) nativeSync();
   } else if (a === 'fold') { setIt(list, idx, { fold: !it.fold }); save(k); }
   else if (a === 'more') openSheet({ id: it.id, kind, key: k });
   else if (a === 'addsub') { addingSub = it.id; render(); }
@@ -386,9 +387,22 @@ $('sheet').onclick = e => { if (e.target.id === 'sheet') saveEdit(); };
 $('edit').onkeydown = e => { if (e.key === 'Enter') saveEdit(); };
 ['aSub', 'aMove', 'aPick'].forEach(id => $(id).addEventListener('click', applyEdit, true)); // 먼저 고친 글자 반영
 $('aSub').onclick = () => { const { k, list, idx } = find(editing.id, editing.kind, editing.key); addingSub = editing.id; setIt(list, idx, { fold: false }); closeSheet(); save(k); };
+// Duet 안드로이드 앱 안에서 열렸으면, 알림과 관련된 변경 직후 폰 예약을 바로 갱신 (duet://sync)
+const IN_APP = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('src') === 'app' || document.referrer.startsWith('android-app://io.github.slowcosmos.duet')) sessionStorage.setItem('duet-app', '1');
+    return sessionStorage.getItem('duet-app') === '1';
+  } catch (e) { return false; }
+})();
+let syncT;
+function nativeSync() {
+  if (!IN_APP) return;
+  clearTimeout(syncT);
+  syncT = setTimeout(() => { location.href = 'intent://sync#Intent;scheme=duet;package=io.github.slowcosmos.duet;end'; }, 300);
+}
 function setTime(t) {
   if (!editing) return; const { k, list, idx, it } = find(editing.id, editing.kind, editing.key); if (idx < 0) return;
-  const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k);
+  const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k); nativeSync();
   $('aTimeClear').hidden = !t;
 }
 $('aTime').onchange = () => { if (/^\d\d:\d\d$/.test($('aTime').value)) { setTime($('aTime').value); toast('그날 오전 8시와 ' + $('aTime').value + ' 5분 전에 알려 드려요', false); } };
@@ -407,7 +421,7 @@ function moveTo(k2) {
   const d1 = get(m.key), l1 = [...d1[m.kind]], i = l1.findIndex(x => x.id === m.id); if (i < 0) { render(); return; }
   const [it] = l1.splice(i, 1); d1[m.kind] = l1;
   const d2 = get(k2); d2[m.kind] = [...d2[m.kind], it];
-  cache[m.key] = d1; cache[k2] = d2; save(m.key, d1); save(k2, d2);
+  cache[m.key] = d1; cache[k2] = d2; save(m.key, d1); save(k2, d2); if (it.time) nativeSync();
   toast(keyName(k2) + '로 옮겼어요', false);
 }
 // ---------- 휴지통 (30일 보관) ----------
@@ -424,7 +438,7 @@ $('aDel').onclick = () => {
     lastDel = { tid, k, kind: editing.kind, id: it.id, sub, si };
     setIt(list, idx, { subs: it.subs.filter(s => s.id !== editing.sid) });
   } else {
-    list.splice(idx, 1);
+    list.splice(idx, 1); if (it.time) nativeSync();
     const tid = toTrash({ key: k, kind: editing.kind, item: it });
     lastDel = { tid, k, kind: editing.kind, it, idx };
   }
@@ -520,7 +534,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 29'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 30'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };

@@ -21,7 +21,7 @@
             android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
             android:exported="true"
             android:label="@string/app_name">
-            <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://slow-cosmos.github.io/duet/" />
+            <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://slow-cosmos.github.io/duet/?src=app" />
             <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/bg" />
             <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/bg" />
             <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR" android:resource="@color/bg" />
@@ -55,6 +55,21 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/duet_widget_info" />
         </receiver>
+        <!-- 웹앱에서 알림 시간을 바꾸면 duet://sync 로 불러서 바로 예약 갱신 (화면 없이 바로 닫힘) -->
+        <activity
+            android:name=".SyncActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="duet" android:host="sync" />
+            </intent-filter>
+        </activity>
+
         <!-- 할 일 알림 -->
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
