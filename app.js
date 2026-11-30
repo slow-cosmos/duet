@@ -109,8 +109,7 @@ function render() {
     col.classList.toggle('folded', folded[kind]);
     col.querySelector('.ch').setAttribute('aria-expanded', !folded[kind]);
   });
-  $('board').style.gridTemplateRows = folded.must && folded.want ? 'auto auto' : folded.must ? 'auto minmax(0,1fr)' : folded.want ? 'minmax(0,1fr) auto' : '';
-  $('board').style.alignContent = folded.must && folded.want ? 'start' : '';
+  $('board').classList.toggle('fm', folded.must); $('board').classList.toggle('fw', folded.want);
 
   if ($('calS').classList.contains('open')) renderCal();
   if (addingSub && !typing) { const i = document.querySelector('.subform input'); if (i) i.focus(); }

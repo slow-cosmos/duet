@@ -55,6 +55,13 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing
 .row em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap}
 
 .board{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.board.fm{grid-template-rows:auto minmax(0,1fr)}.board.fw{grid-template-rows:minmax(0,1fr) auto}.board.fm.fw{grid-template-rows:auto auto;align-content:start}
+/* 넓은 화면(PC·태블릿·가로 모드): 좌우 배치 */
+@media(min-width:720px){
+  #app{max-width:1100px}
+  .board,.board.fm,.board.fw,.board.fm.fw{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-content:stretch}
+  .col.folded{align-self:start}
+}
 .col{border-radius:16px;padding:8px 8px 0;display:flex;flex-direction:column;min-height:0}
 .col.must{background:var(--mustbg)}.col.want{background:var(--wantbg)}
 .ch{display:flex;align-items:center;gap:6px;padding:0 4px 6px;width:100%;min-height:36px;text-align:left}
