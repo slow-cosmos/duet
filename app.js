@@ -93,7 +93,9 @@ function itemHTML(x, kind) {
   return h + '</li>';
 }
 
+const typingSub = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('.subform input')); };
 function render() {
+  const typing = typingSub();
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
   $('lbltx').textContent = label(view, cur);
   const doc = get(keyOf(view, cur));
@@ -101,7 +103,7 @@ function render() {
     const list = doc[kind], s = stats(list);
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 <b>${s.left}</b>` : '';
     const sorted = [...list].sort((a, b) => a.done - b.done);
-    $(lid).innerHTML = sorted.length ? sorted.map(x => itemHTML(x, kind)).join('')
+    if (!typing) $(lid).innerHTML = sorted.length ? sorted.map(x => itemHTML(x, kind)).join('')
       : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일'}</li>`;
     const col = document.querySelector(`.col.${kind}`);
     col.classList.toggle('folded', folded[kind]);
@@ -124,7 +126,7 @@ function render() {
       <div class="row w"><div class="bar"><span style="width:${b.p}%"></span></div><em>${b.d}/${b.n}</em></div></button>`;
   }).join('');
   if ($('calS').classList.contains('open')) renderCal();
-  if (addingSub) { const i = document.querySelector('.subform input'); if (i && document.activeElement !== i) i.focus(); }
+  if (addingSub && !typing) { const i = document.querySelector('.subform input'); if (i) i.focus(); }
 }
 
 // ---------- 달력 ----------
@@ -196,12 +198,27 @@ $('board').addEventListener('submit', e => {
   const t = f.querySelector('input').value.trim(); const kind = f.closest('.col').dataset.kind;
   const { k, list, idx, it } = find(f.dataset.id, kind); if (idx < 0) return;
   if (!t) { addingSub = null; render(); return; }
-  setIt(list, idx, { subs: [...it.subs, { id: uid(), t, done: false }], fold: false, done: false });
-  save(k); // 입력칸은 열어둬서 연달아 추가 가능
+  const s = { id: uid(), t, done: false };
+  setIt(list, idx, { subs: [...it.subs, s], fold: false, done: false });
+  // 입력칸은 그대로 두고(키보드 유지) 새 하위 항목만 끼워 넣음 → 연달아 추가 가능
+  const li = document.createElement('li'); li.className = 'sub'; li.dataset.sid = s.id;
+  li.innerHTML = `<button class="ck" data-a="stoggle" aria-label="완료 표시"><i></i></button><button class="tx" data-a="stoggle"></button><button class="more" data-a="smore" aria-label="더보기">⋯</button>`;
+  li.querySelector('.tx').textContent = t;
+  f.closest('li').before(li);
+  f.querySelector('input').value = '';
+  save(k);
 });
 $('board').addEventListener('focusout', e => {
   const f = e.target.closest('.subform'); if (!f) return;
-  setTimeout(() => { if (addingSub && !f.contains(document.activeElement) && !f.querySelector('input').value.trim()) { addingSub = null; render(); } }, 150);
+  setTimeout(() => {
+    if (!addingSub || f.contains(document.activeElement)) return;
+    const t = f.querySelector('input').value.trim();
+    if (t) { // 적어둔 게 있으면 추가하고 닫음
+      const kind = f.closest('.col').dataset.kind; const { k, list, idx, it } = find(f.dataset.id, kind);
+      if (idx >= 0) { setIt(list, idx, { subs: [...it.subs, { id: uid(), t, done: false }], fold: false, done: false }); addingSub = null; save(k); return; }
+    }
+    addingSub = null; render();
+  }, 200);
 });
 $('board').addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -305,9 +322,6 @@ A.onAuthStateChanged(auth, u => {
     const next = {};
     snap.docs.forEach(d => { const x = d.data(); next[d.id] = { must: clean(x.must), want: clean(x.want) }; });
     cache = next; pending = snap.metadata.hasPendingWrites; updSync();
-    // 입력 중일 땐 화면을 다시 그리지 않음(입력 내용 보호)
-    const ae = document.activeElement;
-    if (ae && ae.matches('.subform input') && ae.value) return;
-    render();
+    render(); // 하위 항목 입력 중이면 render()가 목록을 건드리지 않음
   }, e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '연결 오류'));
 });
