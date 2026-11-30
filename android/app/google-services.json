@@ -7,16 +7,40 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:844060763443:android:0000000000000000000000",
-        "android_client_info": { "package_name": "io.github.slowcosmos.duet" }
+        "mobilesdk_app_id": "1:844060763443:android:994768c28cefe2492a8a46",
+        "android_client_info": {
+          "package_name": "io.github.slowcosmos.duet"
+        }
       },
       "oauth_client": [
-        { "client_id": "844060763443-placeholder.apps.googleusercontent.com", "client_type": 3 }
+        {
+          "client_id": "844060763443-h94pu2mfohaqfhvnredgmf472u2gng3q.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "io.github.slowcosmos.duet",
+            "certificate_hash": "cf19da8f9f0abc37585fc9cfb829caa2d22884c0"
+          }
+        },
+        {
+          "client_id": "844060763443-9f0k20g0su2lo73qr9nndi1kjhrqohq2.apps.googleusercontent.com",
+          "client_type": 3
+        }
       ],
-      "api_key": [ { "current_key": "AIzaSyBQ0AJWVw_vPv7aizkYtxTQf9QeX2J0QOU" } ],
-      "services": { "appinvite_service": { "other_platform_oauth_client": [
-        { "client_id": "844060763443-placeholder.apps.googleusercontent.com", "client_type": 3 }
-      ] } }
+      "api_key": [
+        {
+          "current_key": "AIzaSyD67tQ47-eF0QIfXcv0gxg1b0lc58bo1zg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "844060763443-9f0k20g0su2lo73qr9nndi1kjhrqohq2.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"

@@ -33,7 +33,7 @@ jobs:
         env:
           DUET_KEYSTORE: ${{ secrets.DUET_KEYSTORE }}
         run: |
-          if [ -n "$DUET_KEYSTORE" ]; then echo "$DUET_KEYSTORE" | base64 -d > android/duet.p12; echo "signing key: yes"; else echo "signing key: no (debug key)"; fi
+          if [ -n "$DUET_KEYSTORE" ]; then echo "$DUET_KEYSTORE" | base64 -d > android/duet.p12; echo "SIGNED=release" >> $GITHUB_ENV; else echo "SIGNED=debug" >> $GITHUB_ENV; fi
 
       - name: Build APK
         working-directory: android
@@ -59,7 +59,7 @@ jobs:
           mkdir -p /tmp/ci
           cp android/build.log /tmp/ci/build.log 2>/dev/null || echo "no build log" > /tmp/ci/build.log
           grep -nE "^e: |error:|FAILURE|What went wrong|Could not|BUILD (SUCCESSFUL|FAILED)" /tmp/ci/build.log | head -150 > /tmp/ci/errors.txt || true
-          echo "${{ job.status }} run=${{ github.run_number }} sha=${{ github.sha }}" > /tmp/ci/status.txt
+          echo "${{ job.status }} run=${{ github.run_number }} sha=${{ github.sha }} signed=${SIGNED:-?}" > /tmp/ci/status.txt
           cd /tmp/ci && git init -q && git checkout -q -b ci-log
           git config user.name "duet-ci" && git config user.email "duet-ci@users.noreply.github.com"
           git add -A && git commit -qm "build ${{ github.run_number }}: ${{ job.status }}"
