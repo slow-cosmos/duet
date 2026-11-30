@@ -113,7 +113,7 @@ function render() {
       : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일을 적어 보세요'}</li>`;
     const col = document.querySelector(`.col.${kind}`);
     col.classList.toggle('folded', folded[kind]);
-    col.querySelector('.ch').setAttribute('aria-expanded', !folded[kind]);
+    col.querySelectorAll('.ch').forEach(c => c.setAttribute('aria-expanded', !folded[kind]));
   });
   document.body.classList.toggle('selmode', selMode); $('selN').textContent = sel.size + '개 선택'; $('selDel').disabled = !sel.size;
   $('board').classList.toggle('fm', folded.must); $('board').classList.toggle('fw', folded.want);
@@ -336,29 +336,26 @@ function openSheet(e) {
   const { it } = find(e.id, e.kind); editing = e;
   const sub = e.sid ? it.subs.find(s => s.id === e.sid) : null;
   $('edit').value = sub ? sub.t : it.t;
-  $('aSub').hidden = !!sub; $('aMove').hidden = !!sub; $('aNext').hidden = !!sub;
-  $('aMove').textContent = e.kind === 'must' ? '→ 하고 싶은 일로 옮기기' : '→ 해야 할 일로 옮기기';
+  $('aSub').hidden = !!sub; $('aNext').hidden = !!sub; $('aPick').hidden = !!sub;
   $('aNext').textContent = nextName[view];
   $('aDel').textContent = sub ? '하위 할 일 삭제' : (it.subs.length ? `삭제 (하위 ${it.subs.length}개 포함)` : '삭제');
   $('sheet').classList.add('open');
 }
 const closeSheet = () => { $('sheet').classList.remove('open'); editing = null; };
-$('sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
-function saveEdit() {
-  const { k, list, idx, it } = find(editing.id, editing.kind); const t = $('edit').value.trim();
-  if (t && idx >= 0) {
-    if (editing.sid) setIt(list, idx, { subs: it.subs.map(s => s.id === editing.sid ? { ...s, t } : s) });
-    else setIt(list, idx, { t });
-    save(k);
-  }
-  closeSheet();
+// 글자를 고치고 바깥을 누르거나 엔터를 치면 자동 저장 (저장 버튼 없음)
+function applyEdit() {
+  if (!editing) return;
+  const { k, list, idx, it } = find(editing.id, editing.kind); const t = $('edit').value.trim(); if (!t || idx < 0) return;
+  const old = editing.sid ? (it.subs.find(s => s.id === editing.sid) || {}).t : it.t; if (t === old) return;
+  if (editing.sid) setIt(list, idx, { subs: it.subs.map(s => s.id === editing.sid ? { ...s, t } : s) });
+  else setIt(list, idx, { t });
+  save(k);
 }
-$('aSave').onclick = saveEdit; $('edit').onkeydown = e => { if (e.key === 'Enter') saveEdit(); };
+function saveEdit() { applyEdit(); closeSheet(); }
+$('sheet').onclick = e => { if (e.target.id === 'sheet') saveEdit(); };
+$('edit').onkeydown = e => { if (e.key === 'Enter') saveEdit(); };
+['aSub', 'aNext', 'aPick'].forEach(id => $(id).addEventListener('click', applyEdit, true)); // 먼저 고친 글자 반영
 $('aSub').onclick = () => { const { k, list, idx } = find(editing.id, editing.kind); addingSub = editing.id; setIt(list, idx, { fold: false }); closeSheet(); save(k); };
-$('aMove').onclick = () => {
-  const { k, d, list, idx } = find(editing.id, editing.kind); const other = editing.kind === 'must' ? 'want' : 'must';
-  const [it] = list.splice(idx, 1); d[other] = [...d[other], it]; closeSheet(); save(k);
-};
 $('aNext').onclick = () => {
   const { k, list, idx } = find(editing.id, editing.kind); const kind = editing.kind; const [it] = list.splice(idx, 1);
   const k2 = keyOf(view, step(view, cur, 1)), d2 = get(k2); d2[kind] = [...d2[kind], { ...it, done: false }]; cache[k2] = d2;
@@ -466,7 +463,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 17'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 19'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
