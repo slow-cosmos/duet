@@ -216,7 +216,7 @@ fun webIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))
 // ---------- 화면 (웹앱 모양 그대로: 제목줄 · Day/Week/Month 탭 · 위아래 두 섹션) ----------
 @Composable
 private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?) {
-    Column(modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(22.dp).padding(10.dp)) {
+    Column(modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(22.dp).padding(10.dp).clickable(openWeb())) {
         Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Duet", style = TextStyle(color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
             Spacer(GlanceModifier.width(10.dp))
@@ -296,8 +296,8 @@ private fun androidx.glance.layout.ColumnScope.Section(
     bg: ColorProvider, titleColor: ColorProvider, accent: ColorProvider,
 ) {
     val left = list.count { !it.done }
-    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(16.dp).padding(8.dp)) {
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(16.dp).padding(8.dp).clickable(openWeb())) {
+        Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp).clickable(openWeb()), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = TextStyle(color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(6.dp))
             if (list.isNotEmpty()) Text("${list.size}개 · 남은 일 $left", style = TextStyle(color = Mute, fontSize = 12.sp))
