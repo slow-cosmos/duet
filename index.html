@@ -73,7 +73,20 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing
 }
 .col{border-radius:16px;padding:8px 8px 0;display:flex;flex-direction:column;min-height:0}
 .col.must{background:var(--pearl),var(--mustbg)}.col.want{background:var(--pearl),var(--wantbg)}
-.ch{display:flex;align-items:center;gap:6px;padding:0 4px 6px;width:100%;min-height:36px;text-align:left}
+.chw{display:flex;align-items:center;gap:4px;padding-bottom:6px}
+.ch{display:flex;align-items:center;gap:6px;padding:0 4px;flex:1;min-height:36px;text-align:left}
+.clr{flex:none;height:30px;padding:0 10px;border-radius:15px;font-size:12px;font-weight:600;color:var(--mute);background:light-dark(rgba(255,255,255,.7),rgba(255,255,255,.06));white-space:nowrap}
+.col.folded .clr{display:none}
+.pk{width:20px;height:20px;border-radius:50%;border:1.5px solid light-dark(#b9b6b2,#5a5a60);background:var(--bg);display:grid;place-items:center;color:var(--bg)}
+.pk svg{width:12px;height:12px}
+.picked>.ln .pk{background:var(--ink);border-color:var(--ink)}
+.it.picked{box-shadow:0 0 0 2px var(--ink) inset}
+.selmode .add,.selmode .subadd{display:none}
+#selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:25;display:none;align-items:center;gap:6px;background:var(--ink);color:var(--bg);border-radius:16px;padding:6px 6px 6px 16px;box-shadow:0 8px 24px rgba(0,0,0,.2);white-space:nowrap}
+.selmode #selbar{display:flex}
+#selbar span{font-size:14px;font-weight:600;margin-right:6px}
+#selbar button{height:38px;padding:0 12px;border-radius:11px;font-size:14px;font-weight:600;color:var(--bg)}
+#selbar .sdel{background:#e5484d;color:#fff}
 .ch .chev{width:18px;height:18px;margin-left:auto;color:var(--mute);transition:transform .2s;flex:none}
 .ch[aria-expanded=false] .chev{transform:rotate(-90deg)}
 .ch span b{font-weight:700;color:var(--ink)}
@@ -196,12 +209,12 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   </div>
   <div class="board" id="board">
     <section class="col must" data-kind="must">
-      <button class="ch" data-fold="must" aria-expanded="true"><h2>해야 할 일</h2><span id="cm"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="chw"><button class="ch" data-fold="must" aria-expanded="true"><h2>해야 할 일</h2><span id="cm"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="clr" data-clear="must" hidden></button></div>
       <form class="add" data-k="must"><input placeholder="할 일 추가" aria-label="해야 할 일 추가" enterkeyhint="enter" maxlength="300"><button aria-label="추가">+</button></form>
       <div class="scroll"><ul id="lm"></ul></div>
     </section>
     <section class="col want" data-kind="want">
-      <button class="ch" data-fold="want" aria-expanded="true"><h2>하고 싶은 일</h2><span id="cw"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <div class="chw"><button class="ch" data-fold="want" aria-expanded="true"><h2>하고 싶은 일</h2><span id="cw"></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="clr" data-clear="want" hidden></button></div>
       <form class="add" data-k="want"><input placeholder="하고 싶은 일 추가" aria-label="하고 싶은 일 추가" enterkeyhint="enter" maxlength="300"><button aria-label="추가">+</button></form>
       <div class="scroll"><ul id="lw"></ul></div>
     </section>
@@ -213,6 +226,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   <div class="acts">
     <button id="aSave">수정 저장</button>
     <button id="aSub">+ 하위 할 일 추가</button>
+    <button id="aPick">여러 개 선택</button>
     <button id="aMove"></button>
     <button id="aNext"></button>
     <button id="aDel" class="del">삭제</button>
@@ -240,6 +254,8 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   <p id="who"></p><p id="ver" style="font-size:12px;margin-top:-6px"></p>
   <div class="acts"><button id="logout" class="del">로그아웃</button><button id="acClose">닫기</button></div>
 </div></div>
+
+<div id="selbar" role="toolbar" aria-label="선택한 항목"><span id="selN">0개 선택</span><button id="selAll">전체</button><button id="selCancel">취소</button><button class="sdel" id="selDel">삭제</button></div>
 
 <div class="toast" id="toast"><span id="tmsg"></span><button id="undo">되돌리기</button></div>
 

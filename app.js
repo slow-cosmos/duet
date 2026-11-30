@@ -45,6 +45,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 let view = 'd', cur = new Date(), cache = {}, user = null, unsub = null, pending = false;
 let trash = [], unsubT = null, purged = false;
 let drag = null, lp = null, noClick = 0;
+let selMode = false, sel = new Set(); // 여러 개 선택
 let editing = null, lastDel = null, addingSub = null, calMonth = null, tt;
 let folded = { must: false, want: false };
 try { folded = { ...folded, ...JSON.parse(localStorage.getItem('hy-folded') || '{}') }; } catch (e) {}
@@ -78,8 +79,10 @@ const chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function itemHTML(x, kind) {
   const ss = stats(x.subs), open = !x.fold;
   const hasSubs = x.subs.length > 0;
-  let h = `<li class="it ${x.done ? 'on' : ''}" data-id="${esc(x.id)}" data-kind="${kind}"><div class="ln">
-    <button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>
+  const picked = selMode && sel.has(kind + ':' + x.id);
+  let h = `<li class="it ${x.done ? 'on' : ''} ${picked ? 'picked' : ''}" data-id="${esc(x.id)}" data-kind="${kind}"><div class="ln">
+    ${selMode ? `<button class="ck" data-a="pick" aria-label="선택"><span class="pk">${picked ? CK : ''}</span></button>`
+      : `<button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>`}
     <button class="tx" data-a="more">${esc(x.t)}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
     </div>`;
@@ -104,6 +107,7 @@ function render() {
   [['must', 'lm', 'cm'], ['want', 'lw', 'cw']].forEach(([kind, lid, cid]) => {
     const list = doc[kind], s = stats(list);
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 <b>${s.left}</b>` : '';
+    const clr = document.querySelector(`[data-clear=${kind}]`); clr.hidden = !s.d || selMode; clr.textContent = `완료 ${s.d}개 삭제`;
     const sorted = [...list].sort((a, b) => a.done - b.done);
     if (!typing) $(lid).innerHTML = sorted.length ? sorted.map(x => itemHTML(x, kind)).join('')
       : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일을 적어 보세요'}</li>`;
@@ -111,6 +115,7 @@ function render() {
     col.classList.toggle('folded', folded[kind]);
     col.querySelector('.ch').setAttribute('aria-expanded', !folded[kind]);
   });
+  document.body.classList.toggle('selmode', selMode); $('selN').textContent = sel.size + '개 선택'; $('selDel').disabled = !sel.size;
   $('board').classList.toggle('fm', folded.must); $('board').classList.toggle('fw', folded.want);
 
   if ($('calS').classList.contains('open')) renderCal();
@@ -237,6 +242,9 @@ $('board').addEventListener('click', e => {
   const li = b.closest('.it'); const kind = li.dataset.kind;
   const { k, list, idx, it } = find(li.dataset.id, kind); if (idx < 0) return;
   const a = b.dataset.a;
+  if (selMode && a !== 'fold') { // 선택 모드: 항목 어디를 눌러도 선택/해제
+    const key = kind + ':' + it.id; sel.has(key) ? sel.delete(key) : sel.add(key); render(); return;
+  }
   if (a === 'toggle') {
     const done = !it.done; // 상위 완료 → 하위도 모두 완료
     setIt(list, idx, { done, subs: done ? it.subs.map(s => ({ ...s, done: true })) : it.subs }); save(k);
@@ -257,7 +265,7 @@ $('board').addEventListener('click', e => {
 $('board').addEventListener('contextmenu', e => { if (e.target.closest('.it')) e.preventDefault(); });
 $('board').addEventListener('pointerdown', e => {
   const li = e.target.closest('.it');
-  if (!li || e.button > 0 || e.target.closest('.ck,.fold,.subs,form')) return;
+  if (!li || selMode || e.button > 0 || e.target.closest('.ck,.fold,.subs,form')) return;
   const st = { li, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
   lp = st;
   if (!st.mouse) st.t = setTimeout(() => { if (lp === st) startDrag(st, lp.cx ?? st.x, lp.cy ?? st.y); }, 400);
@@ -416,8 +424,39 @@ $('trEmpty').onclick = () => {
   trash.forEach(t => F.deleteDoc(tref(t.id)).catch(() => {}));
 };
 function toast(m, undo) { $('tmsg').textContent = m; $('undo').hidden = !undo; $('toast').classList.add('show'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('show'), 4000); }
+// ---------- 여러 개 선택 삭제 / 완료 항목 삭제 ----------
+function bulkDelete(k, picks, msg) { // picks: [{kind, id}]
+  const d = get(k); cache[k] = d; const before = { must: d.must, want: d.want }; const tids = [];
+  for (const kind of ['must', 'want']) {
+    const ids = new Set(picks.filter(p => p.kind === kind).map(p => p.id)); if (!ids.size) continue;
+    d[kind].filter(x => ids.has(x.id)).forEach(it => tids.push(toTrash({ key: k, kind, item: it })));
+    d[kind] = d[kind].filter(x => !ids.has(x.id));
+  }
+  if (!tids.length) return;
+  lastDel = { bulk: true, k, before, tids }; save(k); toast(msg.replace('{n}', tids.length), true);
+}
+const exitSel = () => { selMode = false; sel = new Set(); render(); };
+$('aPick').onclick = () => { selMode = true; sel = new Set([editing.kind + ':' + editing.id]); closeSheet(); render(); };
+$('selCancel').onclick = exitSel;
+$('selAll').onclick = () => {
+  const d = get(keyOf(view, cur)); const all = ['must', 'want'].flatMap(kind => folded[kind] ? [] : d[kind].map(x => kind + ':' + x.id));
+  sel = sel.size === all.length ? new Set() : new Set(all); render();
+};
+$('selDel').onclick = () => {
+  const picks = [...sel].map(s => { const i = s.indexOf(':'); return { kind: s.slice(0, i), id: s.slice(i + 1) }; });
+  const k = keyOf(view, cur); selMode = false; sel = new Set(); bulkDelete(k, picks, '{n}개를 휴지통으로 옮겼어요');
+};
+document.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => {
+  const kind = b.dataset.clear, k = keyOf(view, cur);
+  bulkDelete(k, get(k)[kind].filter(x => x.done).map(x => ({ kind, id: x.id })), '완료 {n}개를 휴지통으로 옮겼어요');
+});
+[$('prev'), $('next'), $('cToday')].forEach(b => b.addEventListener('click', () => { if (selMode) exitSel(); }, true));
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { selMode = false; sel = new Set(); }, true));
+$('cal').addEventListener('click', () => { selMode = false; sel = new Set(); }, true);
+
 $('undo').onclick = () => {
   if (!lastDel) return; const L = lastDel; lastDel = null; const d = get(L.k); cache[L.k] = d;
+  if (L.bulk) { d.must = L.before.must; d.want = L.before.want; L.tids.forEach(t => F.deleteDoc(tref(t)).catch(() => {})); $('toast').classList.remove('show'); save(L.k); return; }
   F.deleteDoc(tref(L.tid)).catch(() => {});
   if (L.sub) {
     const i = d[L.kind].findIndex(x => x.id === L.id);
@@ -427,7 +466,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 16'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 17'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
