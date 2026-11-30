@@ -8,7 +8,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
 import androidx.glance.action.Action
@@ -41,6 +44,7 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.size
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.state.GlanceStateDefinition
@@ -214,15 +218,14 @@ fun webIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))
 private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?) {
     Column(modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(22.dp).padding(10.dp)) {
         Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Duet", style = TextStyle(color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
-            Spacer(GlanceModifier.width(8.dp))
-            Text(data?.label ?: "", style = TextStyle(color = Mute, fontSize = 12.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight())
+            Text("Duet", style = TextStyle(color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
+            Spacer(GlanceModifier.width(10.dp))
+            Text(data?.label ?: "", style = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight().clickable(openWeb()))
             if (hideOn && !hidden) {
-                Text("가리기", style = TextStyle(color = Mute, fontSize = 11.sp),
-                    modifier = GlanceModifier.padding(horizontal = 6.dp, vertical = 4.dp).clickable(actionRunCallback<HideAction>()))
+                CircleButton(R.drawable.ic_hide, "가리기", actionRunCallback<HideAction>())
+                Spacer(GlanceModifier.width(6.dp))
             }
-            Text("↻", style = TextStyle(color = Mute, fontSize = 17.sp),
-                modifier = GlanceModifier.padding(horizontal = 6.dp).clickable(actionRunCallback<RefreshAction>()))
+            CircleButton(R.drawable.ic_refresh, "새로고침", actionRunCallback<RefreshAction>())
         }
         Spacer(GlanceModifier.height(6.dp))
         if (views.size > 1) {
@@ -245,17 +248,33 @@ private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: B
     }
 }
 
+/** 동그란 아이콘 버튼 */
+@Composable
+private fun CircleButton(icon: Int, label: String, action: Action) {
+    Box(
+        modifier = GlanceModifier.size(36.dp).background(Paper).cornerRadius(18.dp).clickable(action),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            provider = ImageProvider(icon),
+            contentDescription = label,
+            colorFilter = ColorFilter.tint(Ink),
+            modifier = GlanceModifier.size(20.dp),
+        )
+    }
+}
+
 @Composable
 private fun androidx.glance.layout.RowScope.TabSeg(v: String, selected: Boolean) {
     Box(
-        modifier = GlanceModifier.defaultWeight().height(30.dp)
+        modifier = GlanceModifier.defaultWeight().height(34.dp)
             .background(if (selected) Bg else Paper).cornerRadius(9.dp)
             .clickable(actionRunCallback<TabAction>(actionParametersOf(TabP to v))),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             Settings.NAMES[v] ?: v,
-            style = TextStyle(color = if (selected) Ink else Mute, fontSize = 13.sp,
+            style = TextStyle(color = if (selected) Ink else Mute, fontSize = 14.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center),
         )
     }
