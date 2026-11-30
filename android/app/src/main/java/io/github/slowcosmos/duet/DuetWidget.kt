@@ -217,24 +217,28 @@ fun webIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))
 // ---------- 화면 (웹앱 모양 그대로: 제목줄 · Day/Week/Month 탭 · 위아래 두 섹션) ----------
 @Composable
 private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?) {
-    Column(modifier = GlanceModifier.fillMaxSize().background(Bg).cornerRadius(24.dp).padding(8.dp).clickable(openWeb())) {
-        Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Duet", style = TextStyle(color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
-            Spacer(GlanceModifier.width(10.dp))
-            Text(data?.label ?: "", style = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight().clickable(openWeb()))
-            if (hideOn && !hidden) {
-                CircleButton(R.drawable.ic_hide, "가리기", actionRunCallback<HideAction>())
-                Spacer(GlanceModifier.width(6.dp))
+    // 바깥 흰 판을 없애고(폰 런처가 바깥 모서리를 자기 곡선으로 깎기 때문),
+    // 제목 카드·섹션을 모두 같은 16dp 모서리의 카드로 → 모든 테두리가 같은 모양
+    Column(modifier = GlanceModifier.fillMaxSize().padding(6.dp).clickable(openWeb())) {
+        Column(modifier = GlanceModifier.fillMaxWidth().background(Bg).cornerRadius(16.dp).padding(8.dp)) {
+            Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Duet", style = TextStyle(color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
+                Spacer(GlanceModifier.width(10.dp))
+                Text(data?.label ?: "", style = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight().clickable(openWeb()))
+                if (hideOn && !hidden) {
+                    CircleButton(R.drawable.ic_hide, "가리기", actionRunCallback<HideAction>())
+                    Spacer(GlanceModifier.width(6.dp))
+                }
+                CircleButton(R.drawable.ic_refresh, "새로고침", actionRunCallback<RefreshAction>())
             }
-            CircleButton(R.drawable.ic_refresh, "새로고침", actionRunCallback<RefreshAction>())
+            if (views.size > 1) {
+                Spacer(GlanceModifier.height(6.dp))
+                Row(modifier = GlanceModifier.fillMaxWidth().background(Paper).cornerRadius(12.dp).padding(3.dp)) {
+                    views.forEach { v -> TabSeg(v, v == tab) }
+                }
+            }
         }
         Spacer(GlanceModifier.height(6.dp))
-        if (views.size > 1) {
-            Row(modifier = GlanceModifier.fillMaxWidth().background(Paper).cornerRadius(12.dp).padding(3.dp)) {
-                views.forEach { v -> TabSeg(v, v == tab) }
-            }
-            Spacer(GlanceModifier.height(6.dp))
-        }
         when {
             data == null -> Message("불러오는 중…", actionRunCallback<RefreshAction>())
             !data.signedIn -> Message("Duet 위젯 설정에서 Google로 로그인해 주세요", actionStartActivity<MainActivity>())
