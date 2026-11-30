@@ -230,7 +230,7 @@ private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: B
         }
         Spacer(GlanceModifier.height(6.dp))
         if (views.size > 1) {
-            Row(modifier = GlanceModifier.fillMaxWidth().background(Paper).cornerRadius(12.dp).padding(3.dp)) {
+            Row(modifier = GlanceModifier.fillMaxWidth().background(Paper).cornerRadius(android.R.dimen.system_app_widget_inner_radius).padding(3.dp)) {
                 views.forEach { v -> TabSeg(v, v == tab) }
             }
             Spacer(GlanceModifier.height(6.dp))
@@ -275,7 +275,7 @@ private fun androidx.glance.layout.ColumnScope.Hidden(data: WidgetData) {
 
 @Composable
 private fun androidx.glance.layout.ColumnScope.BlurSection(list: List<Item>, bg: ColorProvider) {
-    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(16.dp).padding(10.dp)) {
+    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(android.R.dimen.system_app_widget_inner_radius).padding(10.dp)) {
         Box(modifier = GlanceModifier.width(90.dp).height(12.dp).background(Blur).cornerRadius(6.dp)) {}
         Spacer(GlanceModifier.height(10.dp))
         val n = list.size.coerceIn(2, 5)
@@ -326,7 +326,7 @@ private fun androidx.glance.layout.RowScope.TabSeg(v: String, selected: Boolean)
 @Composable
 private fun androidx.glance.layout.ColumnScope.Message(text: String, action: Action, covered: Boolean = false) {
     Box(
-        modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(if (covered) Paper else Bg).cornerRadius(16.dp).clickable(action),
+        modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(if (covered) Paper else Bg).cornerRadius(android.R.dimen.system_app_widget_inner_radius).clickable(action),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = TextStyle(color = Mute, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center))
@@ -339,7 +339,7 @@ private fun androidx.glance.layout.ColumnScope.Section(
     bg: ColorProvider, titleColor: ColorProvider, accent: ColorProvider,
 ) {
     val left = list.count { !it.done }
-    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(16.dp).padding(8.dp).clickable(openWeb())) {
+    Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(android.R.dimen.system_app_widget_inner_radius).padding(8.dp).clickable(openWeb())) {
         Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp).clickable(openWeb()), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = TextStyle(color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(6.dp))
