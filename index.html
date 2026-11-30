@@ -57,6 +57,14 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing
 
 .board{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:8px}
 .board.fm{grid-template-rows:auto minmax(0,1fr)}.board.fw{grid-template-rows:minmax(0,1fr) auto}.board.fm.fw{grid-template-rows:auto auto;align-content:start}
+/* 입력 중(폰): 입력하는 섹션만 크게, 날짜·탭은 잠시 숨김 → 키보드 위로 내용이 보이게 */
+@media(max-width:719px){
+  #app.typing .nav,#app.typing .seg{display:none}
+  #app.typing .top{margin-bottom:6px}
+  .board.tm,.board.tw{grid-template-rows:minmax(0,1fr)!important}
+  .board.tm .col.want,.board.tw .col.must{display:none}
+  .board.tm .col.must,.board.tw .col.want{display:flex}
+}
 /* 넓은 화면(PC·태블릿·가로 모드): 좌우 배치 */
 @media(min-width:720px){
   #app{max-width:1100px}
@@ -74,33 +82,39 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing
 .must h2{color:var(--mustink)}.want h2{color:var(--wantink)}
 .ch span{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 .add{display:flex;gap:4px;margin-bottom:5px}
-.add input{flex:1;height:38px;border-radius:11px;border:1px solid transparent;background:var(--bg);padding:0 10px;font-size:16px}
+.add input{flex:1;height:40px;border-radius:10px;border:1px solid transparent;background:var(--bg);padding:0 10px;font-size:16px}
 .add input:focus{border-color:var(--line);outline:none}
-.add button{width:38px;height:38px;border-radius:10px;font-size:22px;line-height:1;flex:none}
+.add button{width:40px;height:40px;border-radius:10px;font-size:22px;line-height:1;flex:none}
 .must .add button{background:var(--must);color:var(--mustfg)}.want .add button{background:var(--want);color:var(--wantfg)}
 .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px;margin:0 -2px;padding-inline:2px}
 ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
-.it{background:var(--bg);border-radius:10px;padding:0 2px}
+.it{background:var(--bg);border-radius:10px;padding:0 2px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.it.dragging{display:none}
+.ghost{position:fixed;z-index:50;pointer-events:none;margin:0;list-style:none;box-shadow:0 10px 28px rgba(0,0,0,.18);transform:scale(1.02);opacity:.96}
+.ph{border-radius:10px;border:1.5px dashed light-dark(#b9b6b2,#5a5a60);background:light-dark(rgba(255,255,255,.5),rgba(255,255,255,.04))}
+.col.over{outline:2px solid light-dark(#b9b6b2,#5a5a60);outline-offset:-2px}
 .ln{display:flex;align-items:flex-start}
-.ck{width:34px;height:34px;flex:none;display:grid;place-items:center}
-.ck i{width:18px;height:18px;border-radius:50%;border:2px solid light-dark(#cfccc8,#4a4a50);display:grid;place-items:center;font-style:normal;font-size:12px;color:var(--mustfg)}
+.ck{width:38px;height:40px;flex:none;display:grid;place-items:center}
+.ck i{width:18px;height:18px;border-radius:4px;border:1.5px solid light-dark(#b9b6b2,#5a5a60);background:var(--bg);display:grid;place-items:center;color:var(--mustfg)}
+.ck svg{width:12px;height:12px}
 .must .on>.ln .ck i,.must .on>.ck i{background:var(--must);border-color:var(--must)}
 .want .on>.ln .ck i,.want .on>.ck i{background:var(--want);border-color:var(--want)}
-.tx{flex:1;padding:7px 10px 7px 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere;text-align:left}
+.tx{flex:1;padding:10px 10px 10px 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere;text-align:left}
 .on>.ln .tx,.sub.on .tx{color:var(--mute);text-decoration:line-through}
-.fold{height:34px;padding:0 4px 0 6px;flex:none;color:var(--mute);font-size:12px;display:flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums}
+.fold{height:40px;padding:0 4px 0 6px;flex:none;color:var(--mute);font-size:12px;display:flex;align-items:center;gap:2px;font-variant-numeric:tabular-nums}
 .fold svg{width:14px;height:14px;transition:transform .2s}
 .fold[aria-expanded=false] svg{transform:rotate(-90deg)}
 .more{width:30px;height:34px;flex:none;color:var(--mute);font-size:16px}
-.subs{margin:0 4px 3px 32px;border-left:2px solid var(--line);padding-left:4px;gap:0}
+.subs{margin:-4px 4px 4px 30px;gap:0}
 .sub{display:flex;align-items:flex-start}
-.sub .ck{width:28px;height:30px}.sub .ck i{width:15px;height:15px;font-size:10px}
-.sub .tx{font-size:13px;padding:5px 2px 5px 0}
+.sub .ck{width:30px;height:32px}.sub .ck i{width:15px;height:15px}.sub .ck svg{width:10px;height:10px}
+.sub .tx{font-size:13px;padding:7px 10px 7px 0}
 .sub .more{height:30px}
 .subadd{display:flex;align-items:center;gap:4px;height:30px;padding-left:6px;color:var(--mute);font-size:13px}
 .subform{display:flex;gap:4px;padding:2px 0 2px 4px}
-.subform input{flex:1;height:32px;border-radius:9px;border:1px solid var(--line);background:var(--paper);padding:0 8px;font-size:16px}
-.subform button{height:32px;padding:0 10px;border-radius:9px;background:var(--paper);font-size:14px;font-weight:600}
+.subform input{flex:1;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 8px;font-size:16px;outline:none;box-shadow:none;-webkit-appearance:none;appearance:none}
+.subform input:focus{border-color:var(--mute)}
+.subform button{height:34px;padding:0 10px;border-radius:9px;background:var(--paper);font-size:14px;font-weight:600}
 .empty{font-size:14px;color:var(--mute);padding:12px 6px;text-align:center;line-height:1.5}
 
 .sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;align-items:flex-end;justify-content:center;z-index:20}
@@ -178,7 +192,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
     <button class="ib" id="next" aria-label="다음">›</button>
   </div>
   <div class="seg" role="group" aria-label="기간">
-    <button data-v="d" aria-pressed="true">일</button><button data-v="w" aria-pressed="false">주</button><button data-v="m" aria-pressed="false">월</button>
+    <button data-v="d" aria-pressed="true">Day</button><button data-v="w" aria-pressed="false">Week</button><button data-v="m" aria-pressed="false">Month</button>
   </div>
   <div class="board" id="board">
     <section class="col must" data-kind="must">
@@ -213,7 +227,6 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   </div>
   <div class="calsum" id="cSum"></div>
   <div class="cal" id="cal"></div>
-  <div class="legend"><span><span class="r">진한 숫자</span> 해야 할 일</span><span><span class="b">연한 숫자</span> 하고 싶은 일</span><span>흐리게 = 다 함</span></div>
   <button class="calgo" id="cToday">오늘로 가기</button>
 </div></div>
 

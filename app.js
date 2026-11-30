@@ -44,6 +44,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 // ---------- 상태 ----------
 let view = 'd', cur = new Date(), cache = {}, user = null, unsub = null, pending = false;
 let trash = [], unsubT = null, purged = false;
+let drag = null, lp = null, noClick = 0;
 let editing = null, lastDel = null, addingSub = null, calMonth = null, tt;
 let folded = { must: false, want: false };
 try { folded = { ...folded, ...JSON.parse(localStorage.getItem('hy-folded') || '{}') }; } catch (e) {}
@@ -71,19 +72,20 @@ addEventListener('online', updSync); addEventListener('offline', updSync);
 
 // ---------- 렌더 ----------
 const stats = l => { const n = l.length, d = l.filter(x => x.done).length; return { n, d, left: n - d, p: n ? Math.round(d / n * 100) : 0 }; };
+const CK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>';
 const chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
 function itemHTML(x, kind) {
   const ss = stats(x.subs), open = !x.fold;
   const hasSubs = x.subs.length > 0;
   let h = `<li class="it ${x.done ? 'on' : ''}" data-id="${esc(x.id)}" data-kind="${kind}"><div class="ln">
-    <button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? '✓' : ''}</i></button>
+    <button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>
     <button class="tx" data-a="more">${esc(x.t)}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
     </div>`;
   if ((hasSubs && open) || addingSub === x.id) {
     h += `<ul class="subs">` + x.subs.map(s => `<li class="sub ${s.done ? 'on' : ''}" data-sid="${esc(s.id)}">
-      <button class="ck" data-a="stoggle" aria-label="완료 표시"><i>${s.done ? '✓' : ''}</i></button>
+      <button class="ck" data-a="stoggle" aria-label="완료 표시"><i>${s.done ? CK : ''}</i></button>
       <button class="tx" data-a="smore">${esc(s.t)}</button></li>`).join('');
     h += addingSub === x.id
       ? `<li><form class="subform" data-id="${esc(x.id)}"><input aria-label="하위 할 일" placeholder="하위 할 일" enterkeyhint="enter" maxlength="300"><button>추가</button></form></li>`
@@ -95,7 +97,7 @@ function itemHTML(x, kind) {
 
 const typingSub = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('.subform input')); };
 function render() {
-  const typing = typingSub();
+  const typing = typingSub() || !!drag;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
   $('lbltx').textContent = label(view, cur);
   const doc = get(keyOf(view, cur));
@@ -200,6 +202,22 @@ function addSub(f) {
   f.querySelector('input').value = '';
   save(k);
 }
+// 폰에서 입력 시작 → 입력하는 섹션만 남기고 키보드 위로 보이게
+let typingT;
+$('board').addEventListener('focusin', e => {
+  if (!e.target.matches('input') || innerWidth >= 720) return;
+  clearTimeout(typingT);
+  const kind = e.target.closest('.col').dataset.kind;
+  $('app').classList.add('typing'); $('board').classList.toggle('tm', kind === 'must'); $('board').classList.toggle('tw', kind === 'want');
+  setTimeout(() => e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
+});
+$('board').addEventListener('focusout', () => {
+  clearTimeout(typingT);
+  typingT = setTimeout(() => {
+    if (document.activeElement && document.activeElement.matches('#board input')) return;
+    $('app').classList.remove('typing'); $('board').classList.remove('tm', 'tw');
+  }, 250);
+});
 $('board').addEventListener('focusout', e => {
   const f = e.target.closest('.subform'); if (!f) return;
   setTimeout(() => {
@@ -213,6 +231,7 @@ $('board').addEventListener('focusout', e => {
   }, 200);
 });
 $('board').addEventListener('click', e => {
+  if (Date.now() - noClick < 450) return; // 끌기 직후 손을 뗄 때 메뉴가 열리지 않게
   const b = e.target.closest('[data-a]'); if (!b) return;
   const li = b.closest('.it'); const kind = li.dataset.kind;
   const { k, list, idx, it } = find(li.dataset.id, kind); if (idx < 0) return;
@@ -231,6 +250,77 @@ $('board').addEventListener('click', e => {
     } else if (a === 'smore') openSheet({ id: it.id, kind, sid });
   }
 });
+
+// ---------- 끌어서 옮기기 (섹션 안·섹션 사이) ----------
+// 폰: 항목을 꾹 누르고(0.4초) 끌기 / PC: 마우스로 바로 끌기
+$('board').addEventListener('contextmenu', e => { if (e.target.closest('.it')) e.preventDefault(); });
+$('board').addEventListener('pointerdown', e => {
+  const li = e.target.closest('.it');
+  if (!li || e.button > 0 || e.target.closest('.ck,.fold,.subs,form')) return;
+  const st = { li, x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' };
+  lp = st;
+  if (!st.mouse) st.t = setTimeout(() => { if (lp === st) startDrag(st, lp.cx ?? st.x, lp.cy ?? st.y); }, 400);
+});
+addEventListener('pointermove', e => {
+  if (drag) { drag.y = e.clientY; moveDrag(e.clientX, e.clientY); return; }
+  if (!lp) return;
+  lp.cx = e.clientX; lp.cy = e.clientY;
+  const d = Math.hypot(e.clientX - lp.x, e.clientY - lp.y);
+  if (lp.mouse && d > 6) startDrag(lp, e.clientX, e.clientY);
+  else if (!lp.mouse && d > 10) { clearTimeout(lp.t); lp = null; } // 움직이면 스크롤로 간주
+});
+const stopPress = () => { if (lp) { clearTimeout(lp.t); lp = null; } };
+addEventListener('pointerup', () => { stopPress(); if (drag) endDrag(true); });
+addEventListener('pointercancel', () => { stopPress(); if (drag) endDrag(false); });
+document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+
+function startDrag(st, x, y) {
+  lp = null; clearTimeout(st.t);
+  const r = st.li.getBoundingClientRect();
+  const ghost = st.li.cloneNode(true); ghost.classList.add('ghost');
+  Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
+  st.li.closest('.col').appendChild(ghost);
+  const ph = document.createElement('li'); ph.className = 'ph'; ph.style.height = r.height + 'px';
+  st.li.after(ph); st.li.classList.add('dragging');
+  drag = { li: st.li, id: st.li.dataset.id, kind: st.li.dataset.kind, ghost, ph, dy: y - r.top, y, target: null };
+  if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+  moveDrag(x, y);
+  const tick = () => { // 가장자리에 가면 자동 스크롤
+    if (!drag) return;
+    const col = drag.col, sc = col && col.querySelector('.scroll');
+    if (sc) { const b = sc.getBoundingClientRect(); if (drag.y < b.top + 36) sc.scrollTop -= 7; else if (drag.y > b.bottom - 36) sc.scrollTop += 7; }
+    drag.raf = requestAnimationFrame(tick);
+  };
+  drag.raf = requestAnimationFrame(tick);
+}
+function moveDrag(x, y) {
+  drag.ghost.style.top = (y - drag.dy) + 'px';
+  const el = document.elementFromPoint(x, y), col = el && el.closest('.col');
+  document.querySelectorAll('.col.over').forEach(c => c !== col && c.classList.remove('over'));
+  if (!col) return;
+  drag.col = col;
+  if (col.classList.contains('folded')) { col.classList.add('over'); drag.target = { kind: col.dataset.kind, beforeId: null }; return; }
+  const ul = col.querySelector('.scroll > ul');
+  const items = [...ul.children].filter(c => c.classList.contains('it') && c !== drag.li);
+  let before = null;
+  for (const c of items) { const b = c.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = c; break; } }
+  if (before) { if (drag.ph.nextSibling !== before) before.before(drag.ph); }
+  else if (ul.lastChild !== drag.ph) ul.appendChild(drag.ph);
+  drag.target = { kind: col.dataset.kind, beforeId: before ? before.dataset.id : null };
+}
+function endDrag(drop) {
+  const d = drag; drag = null; cancelAnimationFrame(d.raf); noClick = Date.now();
+  d.ghost.remove(); d.ph.remove(); d.li.classList.remove('dragging');
+  document.querySelectorAll('.col.over').forEach(c => c.classList.remove('over'));
+  if (!drop || !d.target) { render(); return; }
+  const k = keyOf(view, cur), doc = get(k); cache[k] = doc;
+  const src = [...doc[d.kind]], i = src.findIndex(x => x.id === d.id); if (i < 0) { render(); return; }
+  const [it] = src.splice(i, 1);
+  const dst = d.target.kind === d.kind ? src : [...doc[d.target.kind]];
+  let j = d.target.beforeId ? dst.findIndex(x => x.id === d.target.beforeId) : dst.length; if (j < 0) j = dst.length;
+  dst.splice(j, 0, it); doc[d.kind] = src; doc[d.target.kind] = dst;
+  save(k);
+}
 
 const nextName = { d: '내일로 미루기', w: '다음 주로 미루기', m: '다음 달로 미루기' };
 function openSheet(e) {
