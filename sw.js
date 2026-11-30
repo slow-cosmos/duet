@@ -1,5 +1,5 @@
 // 앱 화면을 기기에 저장해서 인터넷 없이도 열리게 함
-const VERSION = 'todo-v32';
+const VERSION = 'todo-v33';
 const SHELL = ['./', './index.html', './app.js', './firebase-config.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './maskable-512.png', './apple-touch-icon.png'];
 
