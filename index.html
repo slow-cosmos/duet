@@ -14,8 +14,9 @@
 :root{color-scheme:light dark;
 --bg:light-dark(#ffffff,#121316);--paper:light-dark(#f4f4f2,#1d1e22);--ink:light-dark(#17181c,#ededee);
 --mute:light-dark(#6b6d75,#9a9ca4);--line:light-dark(#e4e4e0,#2c2e34);
---must:light-dark(#ff8fb1,#ff9fbd);--mustink:light-dark(#c93f72,#ffb3cb);--mustbg:light-dark(#fff0f4,#3a2129);
---want:light-dark(#5ccfaa,#6fdcb8);--wantink:light-dark(#178a67,#8fe6c8);--wantbg:light-dark(#e8f8f1,#17322a)}
+--must:light-dark(#3a3a3e,#e9e7e4);--mustink:light-dark(#2a2a2d,#f1efec);--mustbg:light-dark(#ececee,#232327);--mustfg:light-dark(#ffffff,#18181b);
+--want:light-dark(#b3ada6,#8f8a84);--wantink:light-dark(#7d776f,#c9c3bb);--wantbg:light-dark(#f4f0eb,#26231f);--wantfg:light-dark(#ffffff,#18181b);
+--pearl:linear-gradient(135deg,rgba(255,255,255,.75),rgba(255,247,252,.25) 40%,rgba(236,244,255,.3) 70%,rgba(255,255,255,.6))}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Pretendard Variable",Pretendard,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
@@ -30,7 +31,7 @@ button{cursor:pointer;border:0;background:none}
 h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing:-.3px}
 .sync{font-size:12px;color:var(--mute);white-space:nowrap}
 .sync i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:5px;vertical-align:0}
-.sync.on i{background:var(--want)}.sync.wait i{background:#f5a524}.sync.off i{background:var(--must)}
+.sync.on i{background:light-dark(#9aa79f,#8fa596)}.sync.wait i{background:#f5a524}.sync.off i{background:var(--must)}
 .tb{width:38px;height:38px}.tb svg{width:20px;height:20px}
 .me{width:34px;height:34px;border-radius:50%;background:var(--paper);overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
 .me img{width:100%;height:100%;object-fit:cover}
@@ -63,7 +64,7 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing
   .col.folded{align-self:start}
 }
 .col{border-radius:16px;padding:8px 8px 0;display:flex;flex-direction:column;min-height:0}
-.col.must{background:var(--mustbg)}.col.want{background:var(--wantbg)}
+.col.must{background:var(--pearl),var(--mustbg)}.col.want{background:var(--pearl),var(--wantbg)}
 .ch{display:flex;align-items:center;gap:6px;padding:0 4px 6px;width:100%;min-height:36px;text-align:left}
 .ch .chev{width:18px;height:18px;margin-left:auto;color:var(--mute);transition:transform .2s;flex:none}
 .ch[aria-expanded=false] .chev{transform:rotate(-90deg)}
@@ -75,14 +76,14 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;flex:1;letter-spacing
 .add{display:flex;gap:4px;margin-bottom:5px}
 .add input{flex:1;height:38px;border-radius:11px;border:1px solid transparent;background:var(--bg);padding:0 10px;font-size:16px}
 .add input:focus{border-color:var(--line);outline:none}
-.add button{width:38px;height:38px;border-radius:10px;font-size:22px;line-height:1;color:#fff;flex:none}
-.must .add button{background:var(--must)}.want .add button{background:var(--want)}
+.add button{width:38px;height:38px;border-radius:10px;font-size:22px;line-height:1;flex:none}
+.must .add button{background:var(--must);color:var(--mustfg)}.want .add button{background:var(--want);color:var(--wantfg)}
 .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-bottom:8px;margin:0 -2px;padding-inline:2px}
 ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .it{background:var(--bg);border-radius:10px;padding:0 2px}
 .ln{display:flex;align-items:flex-start}
 .ck{width:34px;height:34px;flex:none;display:grid;place-items:center}
-.ck i{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:13px;color:#fff}
+.ck i{width:18px;height:18px;border-radius:50%;border:2px solid light-dark(#cfccc8,#4a4a50);display:grid;place-items:center;font-style:normal;font-size:12px;color:var(--mustfg)}
 .must .on>.ln .ck i,.must .on>.ck i{background:var(--must);border-color:var(--must)}
 .want .on>.ln .ck i,.want .on>.ck i{background:var(--want);border-color:var(--want)}
 .tx{flex:1;padding:7px 10px 7px 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere;text-align:left}
@@ -212,7 +213,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   </div>
   <div class="calsum" id="cSum"></div>
   <div class="cal" id="cal"></div>
-  <div class="legend"><span><span class="r">핑크</span> 해야 할 일</span><span><span class="b">민트</span> 하고 싶은 일</span><span>흐리게 = 다 함</span></div>
+  <div class="legend"><span><span class="r">진한 숫자</span> 해야 할 일</span><span><span class="b">연한 숫자</span> 하고 싶은 일</span><span>흐리게 = 다 함</span></div>
   <button class="calgo" id="cToday">오늘로 가기</button>
 </div></div>
 
