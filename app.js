@@ -77,7 +77,6 @@ addEventListener('online', updSync); addEventListener('offline', updSync);
 // ---------- 렌더 ----------
 const stats = l => { const n = l.length, d = l.filter(x => x.done).length; return { n, d, left: n - d, p: n ? Math.round(d / n * 100) : 0 }; };
 const CK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>';
-const BELL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1 1H3z"/><path d="M6.5 14a1.6 1.6 0 0 0 3 0"/></svg>';
 const chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
 function itemHTML(x, kind, key) {
@@ -87,7 +86,7 @@ function itemHTML(x, kind, key) {
   let h = `<li class="it ${x.done ? 'on' : ''} ${picked ? 'picked' : ''}" data-id="${esc(x.id)}" data-kind="${kind}" data-key="${key}"><div class="ln">
     ${selMode ? `<button class="ck" data-a="pick" aria-label="선택"><span class="pk">${picked ? CK : ''}</span></button>`
       : `<button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>`}
-    <button class="tx" data-a="more">${x.time ? `<span class="tm">${BELL}${x.time}</span>` : ''}${esc(x.t)}</button>
+    <button class="tx" data-a="more">${x.time ? `<span class="tm">⏰ ${x.time}</span>` : ''}${esc(x.t)}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
     </div>`;
   if ((hasSubs && open) || addingSub === x.id) {
@@ -535,7 +534,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 31'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 30'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
