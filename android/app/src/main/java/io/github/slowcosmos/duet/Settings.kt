@@ -8,14 +8,14 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 
 /** 앱 화면에서 고르는 위젯 설정 (모든 위젯에 공통) */
 object Settings {
-    val ALL = listOf("d", "w", "m")
-    val NAMES = mapOf("d" to "Day", "w" to "Week", "m" to "Month")
+    val ALL = listOf("a", "d", "w", "m")
+    val NAMES = mapOf("a" to "All", "d" to "Day", "w" to "Week", "m" to "Month")
 
     private fun p(c: Context) = c.getSharedPreferences("duet_widget", Context.MODE_PRIVATE)
 
     /** 위젯 위쪽 탭에 보여줄 보기 (기본: Day, Week) */
-    fun isOn(c: Context, v: String) = p(c).getBoolean("view_$v", v != "m")
-    fun views(c: Context): List<String> = ALL.filter { isOn(c, it) }.ifEmpty { listOf("d") }
+    fun isOn(c: Context, v: String) = p(c).getBoolean("view_$v", true)
+    fun views(c: Context): List<String> = ALL.filter { isOn(c, it) }.ifEmpty { listOf("a") }
 
     fun setView(c: Context, v: String, on: Boolean) = p(c).edit().putBoolean("view_$v", on).apply()
 

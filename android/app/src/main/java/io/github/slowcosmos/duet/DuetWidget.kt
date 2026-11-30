@@ -101,6 +101,10 @@ private fun WidgetData.toJson(): String = JSONObject()
     .put("key", period?.key ?: "")
     .put("must", JSONArray(period?.must?.map { it.json() } ?: emptyList<JSONObject>()))
     .put("want", JSONArray(period?.want?.map { it.json() } ?: emptyList<JSONObject>()))
+    .put("groups", JSONArray(groups.map { g ->
+        JSONObject().put("name", g.name).put("label", g.label).put("key", g.period.key)
+            .put("must", JSONArray(g.period.must.map { it.json() })).put("want", JSONArray(g.period.want.map { it.json() }))
+    }))
     .toString()
 
 private fun parse(s: String?): WidgetData? = try {
@@ -110,6 +114,10 @@ private fun parse(s: String?): WidgetData? = try {
             label = o.optString("label"),
             error = o.optString("error").ifEmpty { null },
             period = o.optString("key").ifEmpty { null }?.let { Period(it, items(o.optJSONArray("must")), items(o.optJSONArray("want"))) },
+            groups = o.optJSONArray("groups")?.let { a -> (0 until a.length()).map { i ->
+                val g = a.getJSONObject(i)
+                Group(g.optString("name"), g.optString("label"), Period(g.optString("key"), items(g.optJSONArray("must")), items(g.optJSONArray("want"))))
+            } } ?: emptyList(),
         )
     }
 } catch (e: Exception) { null }
@@ -244,10 +252,12 @@ private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: B
             !data.signedIn -> Message("Duet 위젯 설정에서 Google로 로그인해 주세요", actionStartActivity<MainActivity>())
             data.error != null -> Message(data.error, actionRunCallback<RefreshAction>())
             hidden -> Hidden(data)
-            else -> data.period?.let { p ->
-                Section("해야 할 일", p.key, "must", p.must, MustBg, MustInk, MustC)
+            else -> {
+                val gs = if (data.groups.isNotEmpty()) data.groups
+                    else data.period?.let { listOf(Group("", "", it)) } ?: emptyList()
+                Section("해야 할 일", "must", gs, MustBg, MustInk, MustC)
                 Spacer(GlanceModifier.height(6.dp))
-                Section("하고 싶은 일", p.key, "want", p.want, WantBg, WantInk, WantC)
+                Section("하고 싶은 일", "want", gs, WantBg, WantInk, WantC)
             }
         }
     }
@@ -339,17 +349,18 @@ private fun androidx.glance.layout.ColumnScope.Message(text: String, action: Act
 
 @Composable
 private fun androidx.glance.layout.ColumnScope.Section(
-    title: String, key: String, kind: String, list: List<Item>,
+    title: String, kind: String, groups: List<Group>,
     bg: ColorProvider, titleColor: ColorProvider, accent: ColorProvider,
 ) {
-    val left = list.count { !it.done }
+    val all = groups.flatMap { g -> if (kind == "must") g.period.must else g.period.want }
+    val left = all.count { !it.done }
     Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight().background(bg).cornerRadius(16.dp).padding(8.dp).clickable(openWeb())) {
         Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp, bottom = 4.dp).clickable(openWeb()), verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = TextStyle(color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold))
             Spacer(GlanceModifier.width(6.dp))
-            if (list.isNotEmpty()) Text("${list.size}개 · 남은 일 $left", style = TextStyle(color = Mute, fontSize = 12.sp))
+            if (all.isNotEmpty()) Text("${all.size}개 · 남은 일 $left", style = TextStyle(color = Mute, fontSize = 12.sp))
         }
-        if (list.isEmpty()) {
+        if (all.isEmpty()) {
             Text(
                 if (kind == "must") "꼭 해야 하는 일을 적어 보세요" else "여유가 생기면 하고 싶은 일을 적어 보세요",
                 style = TextStyle(color = Mute, fontSize = 12.sp),
@@ -357,9 +368,26 @@ private fun androidx.glance.layout.ColumnScope.Section(
             )
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                list.forEach { it2 -> item { ItemRow(key, kind, it2, accent) } }
+                groups.forEach { g ->
+                    val list = if (kind == "must") g.period.must else g.period.want
+                    if (list.isNotEmpty()) {
+                        if (g.name.isNotEmpty()) item { GroupHead(g, list) }
+                        list.forEach { it2 -> item { ItemRow(g.period.key, kind, it2, accent) } }
+                    }
+                }
             }
         }
+    }
+}
+
+/** All 보기: Day / Week / Month 묶음 제목 */
+@Composable
+private fun GroupHead(g: Group, list: List<Item>) {
+    Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(g.name, style = TextStyle(color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold))
+        Spacer(GlanceModifier.width(6.dp))
+        Text(g.label, style = TextStyle(color = Mute, fontSize = 11.sp), modifier = GlanceModifier.defaultWeight())
+        Text("${list.size}개 · 남은 일 ${list.count { !it.done }}", style = TextStyle(color = Mute, fontSize = 11.sp))
     }
 }
 

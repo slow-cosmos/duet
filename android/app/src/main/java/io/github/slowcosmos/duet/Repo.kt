@@ -19,9 +19,13 @@ data class Item(val id: String, val text: String, val done: Boolean, val subDone
 
 data class Period(val key: String, val must: List<Item>, val want: List<Item>)
 
+/** All 보기의 묶음 (Day/Week/Month) */
+data class Group(val name: String, val label: String, val period: Period)
+
 data class WidgetData(
     val signedIn: Boolean,
     val period: Period? = null,
+    val groups: List<Group> = emptyList(),
     val label: String = "",
     val error: String? = null,
 )
@@ -72,12 +76,21 @@ object Repo {
             "${a.monthValue}/${a.dayOfMonth} – ${b.monthValue}/${b.dayOfMonth}"
         }
         "m" -> "${d.year}년 ${d.monthValue}월"
+        "mshort" -> "${d.monthValue}월"
         else -> "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})"
     }
 
     suspend fun load(tab: String): WidgetData {
         val user = FirebaseAuth.getInstance().currentUser ?: return WidgetData(signedIn = false)
         val now = LocalDate.now()
+        if (tab == "a") {
+            val names = mapOf("d" to "Day", "w" to "Week", "m" to "Month")
+            val groups = listOf("d", "w", "m").map { u ->
+                val k = keyFor(u, now); val snap = read(user.uid, k)
+                Group(names[u]!!, labelFor(u, now), Period(k, toItems(rawList(snap, "must")), toItems(rawList(snap, "want"))))
+            }
+            return WidgetData(signedIn = true, groups = groups, label = labelFor("d", now))
+        }
         val key = keyFor(tab, now)
         val snap = read(user.uid, key)
         return WidgetData(
