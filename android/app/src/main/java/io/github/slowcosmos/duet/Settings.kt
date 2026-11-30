@@ -28,12 +28,10 @@ object Settings {
 val TabKey = stringPreferencesKey("tab")
 val RevealKey = longPreferencesKey("revealUntil")
 val VerKey = longPreferencesKey("ver")
+val DataKey = stringPreferencesKey("data")
 
 /** 모든 위젯을 다시 불러오기 (설정 변경, 로그인, 체크 후) */
 suspend fun refreshAllWidgets(c: Context) {
     val ids = GlanceAppWidgetManager(c).getGlanceIds(DuetWidget::class.java)
-    for (id in ids) {
-        updateAppWidgetState(c, id) { it[VerKey] = System.currentTimeMillis() }
-        DuetWidget().update(c, id)
-    }
+    for (id in ids) reloadWidget(c, id)
 }
