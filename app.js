@@ -86,7 +86,7 @@ function itemHTML(x, kind) {
       <button class="tx" data-a="stoggle">${esc(s.t)}</button>
       <button class="more" data-a="smore" aria-label="더보기">⋯</button></li>`).join('');
     h += addingSub === x.id
-      ? `<li><form class="subform" data-id="${esc(x.id)}"><input aria-label="하위 할 일" placeholder="하위 할 일" enterkeyhint="done" maxlength="300"><button>추가</button></form></li>`
+      ? `<li><form class="subform" data-id="${esc(x.id)}"><input aria-label="하위 할 일" placeholder="하위 할 일" enterkeyhint="enter" maxlength="300"><button>추가</button></form></li>`
       : `<li><button class="subadd" data-a="addsub">+ 하위 할 일</button></li>`;
     h += `</ul>`;
   }
@@ -185,16 +185,23 @@ $('board').addEventListener('touchend', e => {
   if (Math.abs(dx) > 90 && Math.abs(dx) > Math.abs(dy) * 2 && !document.activeElement.matches('input')) { cur = step(view, cur, dx < 0 ? 1 : -1); render(); }
 }, { passive: true });
 
-document.querySelectorAll('form.add').forEach(f => f.onsubmit = e => {
-  e.preventDefault(); const inp = f.querySelector('input'), t = inp.value.trim(); if (!t) return;
+function addMain(f) {
+  const inp = f.querySelector('input'), t = inp.value.trim(); if (!t) return;
   const k = keyOf(view, cur), d = get(k); d[f.dataset.k] = [...d[f.dataset.k], { id: uid(), t, done: false, fold: false, subs: [] }]; cache[k] = d;
   inp.value = ''; save(k);
+}
+// 안드로이드는 '완료' 키나 폼 제출 때 키보드를 닫아버림 → 엔터를 직접 처리하고, 추가 버튼은 입력칸 포커스를 뺏지 않게 함
+const submitForm = f => f.classList.contains('subform') ? addSub(f) : addMain(f);
+$('board').addEventListener('submit', e => { const f = e.target.closest('form'); if (!f) return; e.preventDefault(); submitForm(f); });
+$('board').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const f = e.target.closest('form'); if (!f) return; e.preventDefault(); submitForm(f);
 });
+$('board').addEventListener('pointerdown', e => { if (e.target.closest('form button')) e.preventDefault(); });
 function find(id, kind) { const k = keyOf(view, cur), d = get(k); cache[k] = d; const list = d[kind]; const idx = list.findIndex(x => x.id === id); return { k, d, list, idx, it: list[idx] }; }
 const setIt = (list, idx, patch) => { list[idx] = { ...list[idx], ...patch }; return list[idx]; };
 
-$('board').addEventListener('submit', e => {
-  const f = e.target.closest('.subform'); if (!f) return; e.preventDefault();
+function addSub(f) {
   const t = f.querySelector('input').value.trim(); const kind = f.closest('.col').dataset.kind;
   const { k, list, idx, it } = find(f.dataset.id, kind); if (idx < 0) return;
   if (!t) { addingSub = null; render(); return; }
@@ -207,7 +214,7 @@ $('board').addEventListener('submit', e => {
   f.closest('li').before(li);
   f.querySelector('input').value = '';
   save(k);
-});
+}
 $('board').addEventListener('focusout', e => {
   const f = e.target.closest('.subform'); if (!f) return;
   setTimeout(() => {

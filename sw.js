@@ -1,5 +1,5 @@
 // 앱 화면을 기기에 저장해서 인터넷 없이도 열리게 함
-const VERSION = 'todo-v4';
+const VERSION = 'todo-v5';
 const SHELL = ['./', './index.html', './app.js', './firebase-config.js', './manifest.webmanifest',
   './icon-192.png', './icon-512.png', './maskable-512.png', './apple-touch-icon.png'];
 
@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
 
   // 내 앱 파일: 네트워크 우선(업데이트 반영), 실패하면 저장본
   if (url.origin === location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    e.respondWith(fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
