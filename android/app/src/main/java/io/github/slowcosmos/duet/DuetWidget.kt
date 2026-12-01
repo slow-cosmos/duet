@@ -88,10 +88,10 @@ private val TabP = ActionParameters.Key<String>("tab")
 private const val REVEAL_MS = 60_000L
 
 // ---------- 데이터는 위젯 상태(JSON)에 저장 → 화면은 상태만 그림 ----------
-private fun Item.json() = JSONObject().put("id", id).put("t", text).put("done", done).put("sd", subDone).put("st", subTotal)
+private fun Item.json() = JSONObject().put("id", id).put("t", text).put("done", done).put("sd", subDone).put("st", subTotal).put("k", key).put("tg", tag)
 private fun items(a: JSONArray?) = (0 until (a?.length() ?: 0)).map { i ->
     val o = a!!.getJSONObject(i)
-    Item(o.getString("id"), o.getString("t"), o.optBoolean("done"), o.optInt("sd"), o.optInt("st"))
+    Item(o.getString("id"), o.getString("t"), o.optBoolean("done"), o.optInt("sd"), o.optInt("st"), o.optString("k"), o.optString("tg"))
 }
 
 private fun WidgetData.toJson(): String = JSONObject()
@@ -401,7 +401,7 @@ private fun ItemRow(key: String, kind: String, item: Item, color: ColorProvider)
         ) {
             CheckBox(
                 checked = item.done,
-                onCheckedChange = actionRunCallback<ToggleAction>(actionParametersOf(KeyP to key, KindP to kind, IdP to item.id)),
+                onCheckedChange = actionRunCallback<ToggleAction>(actionParametersOf(KeyP to item.key.ifEmpty { key }, KindP to kind, IdP to item.id)),
                 text = item.text,
                 style = TextStyle(
                     color = if (item.done) Mute else Ink,
@@ -412,6 +412,14 @@ private fun ItemRow(key: String, kind: String, item: Item, color: ColorProvider)
                 maxLines = 2,
                 modifier = GlanceModifier.defaultWeight(),
             )
+            if (item.tag.isNotEmpty()) {
+                Text(
+                    item.tag,
+                    style = TextStyle(color = if (item.tag == "오늘") Bg else Mute, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    modifier = GlanceModifier.background(if (item.tag == "오늘") Ink else Paper).cornerRadius(6.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+            }
             if (item.subTotal > 0) {
                 Text("${item.subDone}/${item.subTotal}", style = TextStyle(color = Mute, fontSize = 11.sp))
             }

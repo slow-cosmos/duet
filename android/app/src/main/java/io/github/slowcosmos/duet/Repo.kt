@@ -15,7 +15,7 @@ import java.time.temporal.TemporalAdjusters
 const val WEB_URL = "https://slow-cosmos.github.io/duet/"
 
 /** 웹앱과 같은 데이터 구조: users/{uid}/periods/{d-YYYY-MM-DD | w-월요일날짜} 문서의 must/want 배열 */
-data class Item(val id: String, val text: String, val done: Boolean, val subDone: Int, val subTotal: Int)
+data class Item(val id: String, val text: String, val done: Boolean, val subDone: Int, val subTotal: Int, val key: String = "", val tag: String = "")
 
 data class Period(val key: String, val must: List<Item>, val want: List<Item>)
 
@@ -87,12 +87,15 @@ object Repo {
             val names = mapOf("d" to "Day", "w" to "Week", "m" to "Month")
             // 이번 주 Day(월~일) 중 적은 게 있는 날 + 오늘, 그리고 Week, Month
             val monday = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val dayGroups = (0L..6L).map { monday.plusDays(it) }.mapNotNull { d ->
+            // 이번 주 Day는 한 목록으로 합치고 항목마다 날짜 표시
+            val must = mutableListOf<Item>(); val want = mutableListOf<Item>()
+            for (d in (0L..6L).map { monday.plusDays(it) }) {
                 val k = dayKey(d); val snap = read(user.uid, k)
-                val p = Period(k, toItems(rawList(snap, "must")), toItems(rawList(snap, "want")))
-                if (p.must.isEmpty() && p.want.isEmpty() && d != now) null
-                else Group("Day", labelFor("d", d) + if (d == now) " · 오늘" else "", p)
+                val tag = if (d == now) "오늘" else "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})"
+                must += toItems(rawList(snap, "must")).map { it.copy(key = k, tag = tag) }
+                want += toItems(rawList(snap, "want")).map { it.copy(key = k, tag = tag) }
             }
+            val dayGroups = listOf(Group("Day", "", Period("dweek", must.sortedBy { it.done }, want.sortedBy { it.done })))
             val groups = dayGroups + listOf("w", "m").map { u ->
                 val k = keyFor(u, now); val snap = read(user.uid, k)
                 Group(names[u]!!, labelFor(u, now), Period(k, toItems(rawList(snap, "must")), toItems(rawList(snap, "want"))))
