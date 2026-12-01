@@ -52,8 +52,13 @@ try { folded = { ...folded, ...JSON.parse(localStorage.getItem('hy-folded') || '
 
 const get = k => cache[k] || { must: [], want: [] };
 const UNITS = ['d', 'w', 'm'], UNAME = { d: 'Day', w: 'Week', m: 'Month' };
-// 지금 화면에 보이는 문서들 (All이면 Day·Week·Month 세 개)
-const curKeys = () => view === 'a' ? UNITS.map(v => keyOf(v, cur)) : [keyOf(view, cur)];
+// 지금 화면에 보이는 묶음들: All이면 이번 주 Day 7개 + Week + Month
+function viewGroups() {
+  if (view !== 'a') return [{ v: view, k: keyOf(view, cur), date: cur }];
+  const days = Array.from({ length: 7 }, (_, i) => { const d = monday(cur); d.setDate(d.getDate() + i); return d; });
+  return [...days.map(d => ({ v: 'd', k: 'd-' + ymd(d), date: d })), { v: 'w', k: keyOf('w', cur), date: cur }, { v: 'm', k: keyOf('m', cur), date: cur }];
+}
+const curKeys = () => viewGroups().map(g => g.k);
 const cleanSubs = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done })) : [];
 const clean = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs), ...(/^\d\d:\d\d$/.test(x.time || '') ? { time: x.time } : {}) })) : [];
 const ref = k => F.doc(db, 'users', user.uid, 'periods', k);
@@ -106,7 +111,7 @@ function render() {
   const typing = typingSub() || !!drag;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
   $('lbltx').textContent = label(view, cur);
-  const groups = (view === 'a' ? UNITS : [view]).map(v => ({ v, k: keyOf(v, cur) }));
+  const groups = viewGroups(), todayK = 'd-' + ymd(new Date());
   [['must', 'lm', 'cm'], ['want', 'lw', 'cw']].forEach(([kind, lid, cid]) => {
     const list = groups.flatMap(g => get(g.k)[kind]), s = stats(list);
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 일 <b>${s.left}</b>` : '';
@@ -114,7 +119,7 @@ function render() {
     const body = groups.map(g => {
       const l = [...get(g.k)[kind]].sort((a, b) => a.done - b.done); if (!l.length) return '';
       const gs = stats(l);
-      const head = view === 'a' ? `<li class="grp" data-key="${g.k}"><b>${UNAME[g.v]}</b><span>${label(g.v, cur)}</span><em>${gs.n}개 · 남은 일 ${gs.left}</em></li>` : '';
+      const head = view === 'a' ? `<li class="grp ${g.k === todayK ? 'today' : ''}" data-key="${g.k}"><b>${UNAME[g.v]}</b><span>${label(g.v, g.date)}${g.k === todayK ? ' · 오늘' : ''}</span><em>${gs.n}개 · 남은 일 ${gs.left}</em></li>` : '';
       return head + l.map(x => itemHTML(x, kind, g.k)).join('');
     }).join('');
     if (!typing) $(lid).innerHTML = body ? body
@@ -560,7 +565,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 33'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 34'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
