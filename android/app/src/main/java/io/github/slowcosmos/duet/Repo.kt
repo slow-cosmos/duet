@@ -85,7 +85,15 @@ object Repo {
         val now = LocalDate.now()
         if (tab == "a") {
             val names = mapOf("d" to "Day", "w" to "Week", "m" to "Month")
-            val groups = listOf("d", "w", "m").map { u ->
+            // 이번 주 Day(월~일) 중 적은 게 있는 날 + 오늘, 그리고 Week, Month
+            val monday = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val dayGroups = (0L..6L).map { monday.plusDays(it) }.mapNotNull { d ->
+                val k = dayKey(d); val snap = read(user.uid, k)
+                val p = Period(k, toItems(rawList(snap, "must")), toItems(rawList(snap, "want")))
+                if (p.must.isEmpty() && p.want.isEmpty() && d != now) null
+                else Group("Day", labelFor("d", d) + if (d == now) " · 오늘" else "", p)
+            }
+            val groups = dayGroups + listOf("w", "m").map { u ->
                 val k = keyFor(u, now); val snap = read(user.uid, k)
                 Group(names[u]!!, labelFor(u, now), Period(k, toItems(rawList(snap, "must")), toItems(rawList(snap, "want"))))
             }
