@@ -84,14 +84,14 @@ const stats = l => { const n = l.length, d = l.filter(x => x.done).length; retur
 const CK = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>';
 const chev = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 
-function itemHTML(x, kind, key) {
+function itemHTML(x, kind, key, tag) {
   const ss = stats(x.subs), open = !x.fold;
   const hasSubs = x.subs.length > 0;
   const picked = selMode && sel.has(key + '|' + kind + '|' + x.id);
   let h = `<li class="it ${x.done ? 'on' : ''} ${picked ? 'picked' : ''}" data-id="${esc(x.id)}" data-kind="${kind}" data-key="${key}"><div class="ln">
     ${selMode ? `<button class="ck" data-a="pick" aria-label="선택"><span class="pk">${picked ? CK : ''}</span></button>`
       : `<button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>`}
-    <button class="tx" data-a="more">${esc(x.t)}${x.time ? `<span class="tm">⏰ ${x.time}</span>` : ''}</button>
+    <button class="tx" data-a="more">${esc(x.t)}${x.time ? `<span class="tm">⏰ ${x.time}</span>` : ''}${tag ? `<span class="dt ${tag === '오늘' ? 'now' : ''}">${tag}</span>` : ''}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
     </div>`;
   if ((hasSubs && open) || addingSub === x.id) {
@@ -116,11 +116,18 @@ function render() {
     const list = groups.flatMap(g => get(g.k)[kind]), s = stats(list);
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 일 <b>${s.left}</b>` : '';
     const clr = document.querySelector(`[data-clear=${kind}]`); clr.hidden = !s.d || selMode; clr.textContent = `완료 ${s.d}개 삭제`;
-    const body = groups.map(g => {
-      const l = [...get(g.k)[kind]].sort((a, b) => a.done - b.done); if (!l.length) return '';
-      const gs = stats(l);
-      const head = view === 'a' ? `<li class="grp ${g.k === todayK ? 'today' : ''}" data-key="${g.k}"><b>${UNAME[g.v]}</b><span>${label(g.v, g.date)}${g.k === todayK ? ' · 오늘' : ''}</span><em>${gs.n}개 · 남은 일 ${gs.left}</em></li>` : '';
-      return head + l.map(x => itemHTML(x, kind, g.k)).join('');
+    // All: 이번 주 Day는 한 목록으로 합치고 항목마다 날짜만 표시
+    const dayGs = view === 'a' ? groups.filter(g => g.v === 'd') : [];
+    const blocks = view === 'a'
+      ? [{ v: 'd', k: 'dweek', rows: dayGs.flatMap((g, di) => get(g.k)[kind].map(x => ({ x, k: g.k, di, tag: g.k === todayK ? '오늘' : (g.date.getMonth() + 1) + '/' + g.date.getDate() + ' (' + DAY[g.date.getDay()] + ')' }))),
+          label: '' },
+        ...groups.filter(g => g.v !== 'd').map(g => ({ v: g.v, k: g.k, rows: get(g.k)[kind].map(x => ({ x, k: g.k })), label: label(g.v, g.date) }))]
+      : groups.map(g => ({ v: g.v, k: g.k, rows: get(g.k)[kind].map(x => ({ x, k: g.k })) }));
+    const body = blocks.map(b => {
+      const rows = [...b.rows].sort((p, q) => (p.x.done - q.x.done) || ((p.di || 0) - (q.di || 0))); if (!rows.length) return '';
+      const gs = stats(rows.map(r => r.x));
+      const head = view === 'a' ? `<li class="grp" data-key="${b.k}"><b>${UNAME[b.v]}</b><span>${b.label}</span><em>${gs.n}개 · 남은 일 ${gs.left}</em></li>` : '';
+      return head + rows.map(r => itemHTML(r.x, kind, r.k, r.tag)).join('');
     }).join('');
     if (!typing) $(lid).innerHTML = body ? body
       : `<li class="empty">${kind === 'must' ? '꼭 해야 하는 일을 적어 보세요' : '여유가 생기면 하고 싶은 일을 적어 보세요'}</li>`;
@@ -345,7 +352,8 @@ function moveDrag(x, y) {
   if (view === 'a') {
     const prevs = items.filter(c => !before || c.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING);
     const above = prevs.reverse().find(c => c.classList.contains('grp') || c.classList.contains('it'));
-    key = above ? above.dataset.key : keyOf('d', cur);
+    key = above ? above.dataset.key : 'dweek';
+    if (key === 'dweek' || key.startsWith('d-')) key = drag.key.startsWith('d-') ? drag.key : keyOf('d', cur);
   } else key = keyOf(view, cur);
   if (before) { if (drag.ph.nextSibling !== before) before.before(drag.ph); }
   else if (ul.lastChild !== drag.ph) ul.appendChild(drag.ph);
@@ -565,7 +573,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 34'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 35'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
