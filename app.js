@@ -424,10 +424,11 @@ function deskAlarms() {
       const [h, m] = it.time.split(':').map(Number);
       timed.push(it.time + ' ' + it.t);
       out.push({ id: k + '|' + kind + '|' + it.id + '|pre', at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime() - 5 * 60000,
-        title: '5분 뒤 · ' + it.t, body: it.time + ' · ' + (kind === 'must' ? '해야 할 일' : '하고 싶은 일') });
+        title: '5분 뒤 · ' + it.t, body: it.time + ' · ' + (kind === 'must' ? '해야 할 일' : '하고 싶은 일'),
+        info: it.t + ' (' + it.time + ' 일정의 5분 전 알림)' });
     }
     if (timed.length) out.push({ id: k + '|morning', at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 8, 0).getTime(),
-      title: '오늘 알림 받을 할 일 ' + timed.length + '개', body: timed.sort().join('\n') });
+      title: '오늘 알림 받을 할 일 ' + timed.length + '개', body: timed.sort().join('\n'), info: '아침 알림 (오늘 할 일 ' + timed.length + '개 모아서)' });
   }
   return out;
 }
@@ -606,10 +607,10 @@ $('undo').onclick = () => {
 function deskInfo() {
   const now = Date.now(), next = deskAlarms().filter(a => a.at > now).sort((a, b) => a.at - b.at)[0];
   const f = t => { const d = new Date(t); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-  return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.title : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
+  return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 39'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 40'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
