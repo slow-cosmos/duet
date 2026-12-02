@@ -35,7 +35,7 @@ object Repo {
 
     fun dayKey(d: LocalDate = LocalDate.now()) = "d-$d"
     fun weekKey(d: LocalDate = LocalDate.now()) =
-        "w-" + d.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+        "w-" + d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
     private fun periods(uid: String) =
         FirebaseFirestore.getInstance().collection("users").document(uid).collection("periods")
@@ -72,7 +72,7 @@ object Repo {
 
     fun labelFor(tab: String, d: LocalDate = LocalDate.now()): String = when (tab) {
         "w" -> {
-            val a = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)); val b = a.plusDays(6)
+            val a = d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)); val b = a.plusDays(6)
             "${a.monthValue}/${a.dayOfMonth} – ${b.monthValue}/${b.dayOfMonth}"
         }
         "m" -> "${d.year}년 ${d.monthValue}월"
@@ -86,7 +86,7 @@ object Repo {
         if (tab == "a") {
             val names = mapOf("d" to "Day", "w" to "Week", "m" to "Month")
             // 이번 주 Day(월~일) 중 적은 게 있는 날 + 오늘, 그리고 Week, Month
-            val weekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY))
+            val weekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             // 이번 주 Day는 한 목록으로 합치고 항목마다 날짜 표시
             val must = mutableListOf<Item>(); val want = mutableListOf<Item>()
             for (d in (0L..6L).map { weekStart.plusDays(it) }) {
