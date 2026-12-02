@@ -1,7 +1,7 @@
 {
   "name": "duet",
   "productName": "Duet",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "해야 할 일과 하고 싶은 일을 일·주·월로 한눈에",
   "main": "main.js",
   "author": "slow-cosmos",

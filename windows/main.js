@@ -72,9 +72,13 @@ function createTray() {
 
 // 웹앱이 보내는 알림 → 윈도우 알림, 누르면 창 열기
 ipcMain.on('duet-notify', (_e, { title, body }) => {
-  if (!Notification.isSupported()) return;
-  const n = new Notification({ title: String(title || 'Duet'), body: String(body || ''), icon: path.join(__dirname, 'tray.png') });
+  const t = String(title || 'Duet'), b = String(body || '');
+  // 실패하면 트레이 말풍선으로 한 번 더
+  const balloon = () => { try { tray && tray.displayBalloon({ title: t, content: b || ' ', iconType: 'info' }); } catch (e) {} };
+  if (!Notification.isSupported()) return balloon();
+  const n = new Notification({ title: t, body: b, icon: path.join(__dirname, 'tray.png') });
   n.on('click', showWindow);
+  n.on('failed', balloon);
   n.show();
 });
 
