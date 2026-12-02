@@ -1,0 +1,36 @@
+{
+  "name": "duet",
+  "productName": "Duet",
+  "version": "1.0.0",
+  "description": "해야 할 일과 하고 싶은 일을 일·주·월로 한눈에",
+  "main": "main.js",
+  "author": "slow-cosmos",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.slowcosmos.duet",
+    "productName": "Duet",
+    "files": ["main.js", "preload.js", "tray.png"],
+    "directories": { "buildResources": "build", "output": "dist" },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico",
+      "artifactName": "Duet-Setup.exe"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Duet"
+    }
+  }
+}

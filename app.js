@@ -413,6 +413,36 @@ function nativeSync() {
   clearTimeout(syncT);
   syncT = setTimeout(() => { location.href = 'intent://sync#Intent;scheme=duet;package=io.github.slowcosmos.duet;end'; }, 300);
 }
+// ---------- 윈도우 앱 알림 (Duet 윈도우 앱 안에서만) ----------
+// 20초마다 확인해서, 오전 8시·5분 전 시각이 지났고(10분 이내) 아직 안 보낸 알림을 보냄 → 절전에서 깨어나도 놓치지 않음
+function deskAlarms() {
+  const out = [], base = new Date();
+  for (let i = -1; i <= 1; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i), k = 'd-' + ymd(d), doc = get(k), timed = [];
+    for (const kind of ['must', 'want']) for (const it of doc[kind]) {
+      if (it.done || !it.time) continue;
+      const [h, m] = it.time.split(':').map(Number);
+      timed.push(it.time + ' ' + it.t);
+      out.push({ id: k + '|' + kind + '|' + it.id + '|pre', at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime() - 5 * 60000,
+        title: '5분 뒤 · ' + it.t, body: it.time + ' · ' + (kind === 'must' ? '해야 할 일' : '하고 싶은 일') });
+    }
+    if (timed.length) out.push({ id: k + '|morning', at: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 8, 0).getTime(),
+      title: '오늘 알림 받을 할 일 ' + timed.length + '개', body: timed.sort().join('\n') });
+  }
+  return out;
+}
+function deskTick() {
+  if (!window.duetDesktop || !user) return;
+  let fired = {}; try { fired = JSON.parse(localStorage.getItem('duet-fired') || '{}'); } catch (e) {}
+  const now = Date.now();
+  for (const a of deskAlarms()) {
+    if (a.at <= now && a.at > now - 10 * 60000 && !fired[a.id]) { fired[a.id] = now; window.duetDesktop.notify(a.title, a.body); }
+  }
+  for (const id in fired) if (now - fired[id] > 3 * 864e5) delete fired[id]; // 오래된 기록 정리
+  try { localStorage.setItem('duet-fired', JSON.stringify(fired)); } catch (e) {}
+}
+if (window.duetDesktop) setInterval(deskTick, 20000);
+
 function setTime(t) {
   if (!editing) return; const { k, list, idx, it } = find(editing.id, editing.kind, editing.key); if (idx < 0) return;
   const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k); nativeSync();
@@ -573,7 +603,7 @@ $('undo').onclick = () => {
 };
 
 // ---------- 계정 ----------
-$('me').onclick = () => { $('ver').textContent = '앱 버전 36'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+$('me').onclick = () => { $('ver').textContent = '앱 버전 37'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
