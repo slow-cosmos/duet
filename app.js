@@ -29,12 +29,13 @@ const db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tab
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const DAY = ['일', '월', '화', '수', '목', '금', '토'];
-const monday = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
-const keyOf = (v, d) => (v === 'a' || v === 'd') ? 'd-' + ymd(d) : v === 'w' ? 'w-' + ymd(monday(d)) : 'm-' + d.getFullYear() + '-' + pad(d.getMonth() + 1);
+// 한 주는 일요일부터 토요일까지
+const weekStart = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - x.getDay()); return x; };
+const keyOf = (v, d) => (v === 'a' || v === 'd') ? 'd-' + ymd(d) : v === 'w' ? 'w-' + ymd(weekStart(d)) : 'm-' + d.getFullYear() + '-' + pad(d.getMonth() + 1);
 const md = d => (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
 function label(v, d) {
   if (v === 'a' || v === 'd') return md(d) + ' (' + DAY[d.getDay()] + ')';
-  if (v === 'w') { const a = monday(d), b = new Date(a); b.setDate(a.getDate() + 6); return md(a) + ' – ' + (a.getMonth() === b.getMonth() ? b.getDate() + '일' : md(b)); }
+  if (v === 'w') { const a = weekStart(d), b = new Date(a); b.setDate(a.getDate() + 6); return md(a) + ' – ' + (a.getMonth() === b.getMonth() ? b.getDate() + '일' : md(b)); }
   return d.getFullYear() + '년 ' + (d.getMonth() + 1) + '월';
 }
 function step(v, d, n) { const x = new Date(d); if (v === 'a' || v === 'd') x.setDate(x.getDate() + n); else if (v === 'w') x.setDate(x.getDate() + 7 * n); else { x.setDate(1); x.setMonth(x.getMonth() + n); } return x; }
@@ -55,7 +56,7 @@ const UNITS = ['d', 'w', 'm'], UNAME = { d: 'Day', w: 'Week', m: 'Month' };
 // 지금 화면에 보이는 묶음들: All이면 이번 주 Day 7개 + Week + Month
 function viewGroups() {
   if (view !== 'a') return [{ v: view, k: keyOf(view, cur), date: cur }];
-  const days = Array.from({ length: 7 }, (_, i) => { const d = monday(cur); d.setDate(d.getDate() + i); return d; });
+  const days = Array.from({ length: 7 }, (_, i) => { const d = weekStart(cur); d.setDate(d.getDate() + i); return d; });
   return [...days.map(d => ({ v: 'd', k: 'd-' + ymd(d), date: d })), { v: 'w', k: keyOf('w', cur), date: cur }, { v: 'm', k: keyOf('m', cur), date: cur }];
 }
 const curKeys = () => viewGroups().map(g => g.k);
@@ -156,9 +157,9 @@ function renderCal() {
   $('cSum').innerHTML = cntHTML(get(mk));
   $('cMonth').classList.toggle('sel', view === 'm' && keyOf('m', cur) === mk);
   $('cMonth').setAttribute('aria-label', (m + 1) + '월 보기');
-  const start = monday(new Date(y, m, 1)), today = ymd(new Date());
+  const start = weekStart(new Date(y, m, 1)), today = ymd(new Date());
   const selD = (view === 'd' || view === 'a') ? ymd(cur) : '', selW = view === 'w' ? keyOf('w', cur) : '';
-  let h = ['월', '화', '수', '목', '금', '토', '일'].map(x => `<div class="wd">${x}</div>`).join('') + '<div class="wd">주</div>';
+  let h = ['일', '월', '화', '수', '목', '금', '토'].map(x => `<div class="wd">${x}</div>`).join('') + '<div class="wd">주</div>';
   const d = new Date(start);
   for (let w = 0; w < 6; w++) {
     if (w > 0 && d.getMonth() !== m) break;
@@ -444,6 +445,26 @@ function deskTick() {
 }
 if (window.duetDesktop) setInterval(deskTick, 20000);
 
+// 주 시작을 월→일요일로 바꾸면서: 'w-월요일' 문서를 'w-그 전날(일요일)' 문서로 합치고 지움 (한 번만, 여러 기기에서 돌아도 안전)
+let weeksMigrated = false;
+function oldWeekToNew(k) {
+  const m = /^w-(\d{4})-(\d\d)-(\d\d)$/.exec(k); if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3]); if (d.getDay() !== 1) return null;
+  d.setDate(d.getDate() - 1); return 'w-' + ymd(d);
+}
+function migrateWeeks() {
+  if (weeksMigrated || !user) return; weeksMigrated = true;
+  for (const k of Object.keys(cache)) {
+    const nk = oldWeekToNew(k); if (!nk) continue;
+    const src = cache[k], dst = get(nk);
+    const merged = { must: [...dst.must], want: [...dst.want] };
+    for (const kind of ['must', 'want']) for (const it of src[kind]) if (!merged[kind].some(x => x.id === it.id)) merged[kind].push(it);
+    save(nk, merged);
+    F.deleteDoc(ref(k)).catch(() => {});
+    delete cache[k];
+  }
+}
+
 function setTime(t) {
   if (!editing) return; const { k, list, idx, it } = find(editing.id, editing.kind, editing.key); if (idx < 0) return;
   const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k); nativeSync();
@@ -515,6 +536,7 @@ $('aDel').onclick = () => {
   closeSheet(); save(k); toast('휴지통으로 옮겼어요', true);
 };
 function restore(t) {
+  t = { ...t, key: oldWeekToNew(t.key) || t.key };
   const d = get(t.key); cache[t.key] = d; const l = [...d[t.kind]];
   if (t.sub) {
     const i = l.findIndex(x => x.id === t.parentId);
@@ -610,7 +632,7 @@ function deskInfo() {
   return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 40'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 41'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
@@ -640,6 +662,7 @@ A.onAuthStateChanged(auth, u => {
     const next = {};
     snap.docs.forEach(d => { const x = d.data(); next[d.id] = { must: clean(x.must), want: clean(x.want) }; });
     cache = next; pending = snap.metadata.hasPendingWrites; updSync();
+    if (!snap.metadata.fromCache) migrateWeeks();
     render(); // 하위 항목 입력 중이면 render()가 목록을 건드리지 않음
   }, e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '연결 오류'));
   unsubT = F.onSnapshot(F.collection(db, 'users', u.uid, 'trash'), snap => {
