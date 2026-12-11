@@ -27,7 +27,8 @@ button{cursor:pointer;border:0;background:none}
 
 #app{height:100dvh;max-width:760px;margin:0 auto;display:flex;flex-direction:column;
   padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 10px)}
-.top{display:flex;align-items:center;gap:8px}
+.top{display:flex;align-items:center;gap:4px}
+.top .sync{margin-right:6px}.top .me{margin-left:6px}.top .tb{width:34px;height:38px}
 h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.3px}
 .space{display:flex;background:var(--paper);border-radius:10px;padding:2px;margin-right:auto;margin-left:6px}
 .space button{height:30px;padding:0 11px;border-radius:8px;font-size:13px;font-weight:600;color:var(--mute)}
@@ -59,8 +60,17 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.3px}
 .md blockquote{margin:0 0 10px;padding:2px 12px;border-left:3px solid var(--line);color:var(--mute)}
 .md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .md a{color:inherit;text-decoration:underline;text-underline-offset:2px}
-.md .empty{color:var(--mute)}
-.tb{width:38px;height:38px}.tb svg{width:20px;height:20px}
+.medit{outline:none;position:relative;white-space:pre-wrap}
+.medit[data-empty]::before{content:attr(data-ph);position:absolute;left:16px;top:12px;color:var(--mute);opacity:.8;pointer-events:none;white-space:pre}
+.medit>*{margin-top:0}.medit p{margin:0;min-height:1.65em}.medit h1,.medit h2,.medit h3{margin:12px 0 4px}.medit>h1:first-child,.medit>h2:first-child,.medit>h3:first-child{margin-top:0}
+.medit ul,.medit ol{margin:2px 0}.medit blockquote{margin:2px 0}.medit pre{margin:6px 0;white-space:pre-wrap;font:13px/1.55 ui-monospace,Consolas,monospace}
+.medit ul.tl{list-style:none;padding-left:0}
+.medit li.tk{position:relative;padding-left:28px;list-style:none;margin-left:0;display:block}
+.medit li.tk::before{content:"";position:absolute;left:1px;top:.3em;width:16px;height:16px;border:1.5px solid light-dark(#b9b6b2,#5a5a60);border-radius:5px;background:var(--bg);cursor:pointer}
+.medit li.tk[data-c="1"]::before{background:var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center/12px no-repeat;border-color:var(--ink)}
+.medit li.tk[data-c="1"]{color:var(--mute);text-decoration:line-through}
+.medit hr{cursor:default}
+.tb{width:34px;height:38px}.tb svg{width:20px;height:20px}
 .me{width:34px;height:34px;border-radius:50%;background:#ffffff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
 .me img{width:100%;height:100%;object-fit:cover}
 .nav{display:flex;align-items:center;gap:2px;margin-top:6px}
@@ -277,9 +287,9 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 </div>
 
 <div id="memo" hidden role="dialog" aria-label="메모">
-  <div class="mbar" id="mbar"><b>메모</b><div class="space" id="mspace" role="group" aria-label="개인 업무 메모"><button data-sp="personal" aria-pressed="true">개인</button><button data-sp="work" aria-pressed="false">업무</button></div><span class="mstat" id="mstat"></span><button class="mmode" id="mmode">보기</button><button class="ib tb" id="mclose" aria-label="메모 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <textarea id="mtext" spellcheck="false" placeholder="메모를 적어 보세요&#10;&#10;# 제목   **굵게**   *기울임*   `코드`&#10;- 목록   1. 번호 목록   &gt; 인용&#10;- [ ] 체크 목록   [링크](https://…)&#10;&#10;오른쪽 위 '보기'를 누르면 꾸며진 모양으로 보여요."></textarea>
-  <div class="md" id="mview" hidden></div>
+  <div class="mbar" id="mbar"><b>메모</b><div class="space" id="mspace" role="group" aria-label="개인 업무 메모"><button data-sp="personal" aria-pressed="true">개인</button><button data-sp="work" aria-pressed="false">업무</button></div><span class="mstat" id="mstat"></span><button class="ib tb" id="mclose" aria-label="메모 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <textarea id="mtext" hidden spellcheck="false" placeholder="메모를 적어 보세요&#10;&#10;# 제목   **굵게**   *기울임*   `코드`&#10;- 목록   1. 번호 목록   &gt; 인용&#10;- [ ] 체크 목록   [링크](https://…)&#10;&#10;오른쪽 위 '보기'를 누르면 꾸며진 모양으로 보여요."></textarea>
+  <div class="md medit" id="medit" contenteditable="true" spellcheck="false" data-ph="적어 보세요  ·  # 제목   - 목록   [] 체크   **굵게**"></div>
 </div>
 <div class="sheet" id="sheet"><div class="panel">
   <input id="edit" aria-label="내용 수정" placeholder="내용" enterkeyhint="done" maxlength="300">
