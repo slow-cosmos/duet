@@ -70,6 +70,17 @@
             </intent-filter>
         </activity>
 
+        <!-- 위젯 + 버튼: 오늘 해야 할 일 빠르게 추가 -->
+        <activity
+            android:name=".QuickAddActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="할 일 추가"
+            android:theme="@android:style/Theme.DeviceDefault.Light.Dialog.NoActionBar"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+
         <!-- 할 일 알림 -->
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">

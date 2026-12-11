@@ -238,6 +238,8 @@ private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: B
                     CircleButton(R.drawable.ic_hide, "가리기", actionRunCallback<HideAction>())
                     Spacer(GlanceModifier.width(6.dp))
                 }
+                CircleButton(R.drawable.ic_add, "할 일 추가", actionStartActivity<QuickAddActivity>())
+                Spacer(GlanceModifier.width(6.dp))
                 CircleButton(R.drawable.ic_refresh, "새로고침", actionRunCallback<RefreshAction>())
             }
             if (views.size > 1) {

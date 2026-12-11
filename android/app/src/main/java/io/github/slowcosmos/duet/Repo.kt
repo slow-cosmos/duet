@@ -111,6 +111,19 @@ object Repo {
         )
     }
 
+    /** 새 할 일 추가 (웹앱과 같은 모양의 항목) */
+    suspend fun add(key: String, kind: String, text: String): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser ?: return false
+        val ref = periods(user.uid).document(key)
+        val snap = read(user.uid, key)
+        val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + (1..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
+        val item = mapOf("id" to id, "t" to text.take(300), "done" to false, "fold" to false, "subs" to emptyList<Any>())
+        val list = rawList(snap, kind) + item
+        val write = ref.set(mapOf(kind to list, "updated" to FieldValue.serverTimestamp()), SetOptions.merge())
+        withTimeoutOrNull(3000) { try { write.await() } catch (e: Exception) { } } // 오프라인이면 기기에 먼저 저장
+        return true
+    }
+
     /** 체크 토글: 웹앱과 같은 규칙 (상위 완료 → 하위도 모두 완료) */
     suspend fun toggle(key: String, kind: String, id: String) {
         val user = FirebaseAuth.getInstance().currentUser ?: return
