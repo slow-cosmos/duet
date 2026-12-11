@@ -60,7 +60,9 @@ function createTray() {
   tray.setToolTip('Duet');
   const menu = () => Menu.buildFromTemplate([
     { label: 'Duet 열기', click: showWindow },
-    { label: '새로고침', click: () => win && win.webContents.reload() },
+    { label: '메모 (개인)', click: () => openMemo('personal') },
+    { label: '메모 (업무)', click: () => openMemo('work') },
+    { label: '새로고침', click: () => { win && win.webContents.reload(); Object.values(memoWins).forEach(w => !w.isDestroyed() && w.webContents.reload()); } },
     { type: 'separator' },
     { label: '윈도우 시작할 때 자동 실행', type: 'checkbox', checked: autoStart(), click: i => { setAutoStart(i.checked); tray.setContextMenu(menu()); } },
     { type: 'separator' },
@@ -69,6 +71,41 @@ function createTray() {
   tray.setContextMenu(menu());
   tray.on('click', showWindow);
 }
+
+// ---------- 메모 창: 메인 창과 따로 움직이는 창, 크기·위치는 개인/업무 각각 기억 ----------
+const memoWins = {};
+const boundsFile = () => path.join(app.getPath('userData'), 'memo-bounds.json');
+function readBounds() { try { return JSON.parse(require('fs').readFileSync(boundsFile(), 'utf8')); } catch (e) { return {}; } }
+function saveBounds(sp, w) {
+  if (!w || w.isDestroyed() || w.isMinimized() || w.isMaximized()) return;
+  const all = readBounds(); all[sp] = w.getBounds();
+  try { require('fs').writeFileSync(boundsFile(), JSON.stringify(all)); } catch (e) {}
+}
+// 저장된 위치가 지금 모니터 안에 있을 때만 사용 (모니터를 뺐을 때 화면 밖에 뜨지 않게)
+function onScreen(b) {
+  const { screen } = require('electron');
+  return b && screen.getAllDisplays().some(d => { const a = d.workArea; return b.x < a.x + a.width - 40 && b.x + b.width > a.x + 40 && b.y >= a.y - 10 && b.y < a.y + a.height - 40; });
+}
+function openMemo(sp) {
+  const old = memoWins[sp];
+  if (old && !old.isDestroyed()) { if (old.isMinimized()) old.restore(); old.show(); old.focus(); return; }
+  const b = readBounds()[sp];
+  const w = new BrowserWindow({
+    ...(onScreen(b) ? b : { width: 420, height: 560 }), minWidth: 280, minHeight: 200,
+    title: 'Duet 메모 · ' + (sp === 'work' ? '업무' : '개인'), backgroundColor: '#ffffff', autoHideMenuBar: true,
+    icon: path.join(__dirname, 'tray.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true },
+  });
+  w.removeMenu();
+  w.loadURL(URL + '&memo=' + sp, { userAgent: chromeUA() });
+  w.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  let t = null; const later = () => { clearTimeout(t); t = setTimeout(() => saveBounds(sp, w), 400); };
+  w.on('move', later); w.on('resize', later);
+  w.on('close', () => saveBounds(sp, w));
+  w.on('closed', () => { delete memoWins[sp]; });
+  memoWins[sp] = w;
+}
+ipcMain.on('duet-memo', (_e, sp) => openMemo(sp === 'work' ? 'work' : 'personal'));
 
 // 웹앱이 보내는 알림 → 윈도우 알림, 누르면 창 열기
 ipcMain.on('duet-notify', (_e, { title, body }) => {

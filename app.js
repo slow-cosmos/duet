@@ -469,7 +469,7 @@ function deskTick() {
   for (const id in fired) if (now - fired[id] > 3 * 864e5) delete fired[id]; // 오래된 기록 정리
   try { localStorage.setItem('duet-fired', JSON.stringify(fired)); } catch (e) {}
 }
-if (window.duetDesktop) setInterval(deskTick, 20000);
+if (window.duetDesktop && !new URLSearchParams(location.search).get('memo')) setInterval(deskTick, 20000); // 메모 창에서는 알림 안 보냄(중복 방지)
 
 // 잠깐 일요일 기준이었던 주 키('w-일요일')를 월요일 키로
 function oldWeekToNew(k) {
@@ -678,7 +678,8 @@ async function maybeBackup() {
     if (!b.exists()) {
       const items = Object.values(byId);
       if (!items.length) { backedUp = false; return; } // 비어 있으면 백업하지 않고 다음에 다시(빈 백업이 남지 않게)
-      await F.setDoc(bref(today), { at: Date.now(), items });
+      let memos = {}; try { (await F.getDocs(F.collection(db, 'users', user.uid, 'memos'))).docs.forEach(d => { if (typeof d.data().text === 'string') memos[d.id] = d.data().text; }); } catch (e) {}
+      await F.setDoc(bref(today), { at: Date.now(), items, memos });
     }
     const cut = ymd(new Date(Date.now() - 30 * 864e5));
     const all = await F.getDocs(F.collection(db, 'users', user.uid, 'backups'));
@@ -713,7 +714,7 @@ $('bkl').onclick = async e => {
   try {
     const snap = await F.getDoc(bref(id)); if (!snap.exists()) throw 0;
     const items = backupItems(snap.data());
-    await F.setDoc(bref('before-restore-' + Date.now()), { at: Date.now(), items: Object.values(byId) }); // 지금 상태도 먼저 백업
+    await F.setDoc(bref('before-restore-' + Date.now()), { at: Date.now(), items: Object.values(byId), memos: { ...memoText } }); // 지금 상태도 먼저 백업
     const keep = new Set(items.map(x => x.id)); const commits = []; let batch = F.writeBatch(db), n = 0;
     const add = () => { if (++n % 400 === 0) { commits.push(batch.commit()); batch = F.writeBatch(db); } };
     for (const id2 in byId) if (!keep.has(id2)) { batch.delete(iref(id2)); add(); }
@@ -721,12 +722,13 @@ $('bkl').onclick = async e => {
       batch.set(iref(it.id), { space: it.space === 'work' ? 'work' : 'personal', key: it.key, kind: it.kind === 'want' ? 'want' : 'must', order: it.order || 0,
         t: it.t, done: !!it.done, fold: !!it.fold, subs: cleanSubs(it.subs), time: it.time || null, created: Date.now(), updated: F.serverTimestamp() }); add();
     }
+    const bm = snap.data().memos; if (bm && typeof bm === 'object') for (const sp of ['personal', 'work']) if (typeof bm[sp] === 'string') { batch.set(mref(sp), { text: bm[sp], updated: F.serverTimestamp() }); add(); }
     commits.push(batch.commit()); await Promise.all(commits);
     $('bkS').classList.remove('open'); toast(backupName(id, {}) + ' 상태로 되돌렸어요', false);
   } catch (err) { b.textContent = '실패 · 다시 시도'; }
 };
 $('bkExport').onclick = () => {
-  const data = { app: 'Duet', exportedAt: new Date().toISOString(), items: Object.values(byId), trash };
+  const data = { app: 'Duet', exportedAt: new Date().toISOString(), items: Object.values(byId), memos: { ...memoText }, trash };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
   a.download = 'duet-' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); a.remove();
@@ -747,6 +749,163 @@ function setSpace(sp) {
 document.querySelectorAll('#space button').forEach(b => b.onclick = () => setSpace(b.dataset.sp));
 setSpace(space);
 
+// ---------- 메모 (개인·업무 따로, 마크다운) ----------
+// 저장: users/{uid}/memos/{personal|work} 문서의 text. 입력을 멈추면 0.5초 뒤 저장, 오프라인이면 기기에 먼저 저장
+const memoOnly = new URLSearchParams(location.search).get('memo'); // 윈도우 앱의 메모 전용 창
+const mref = sp => F.doc(db, 'users', user.uid, 'memos', sp);
+const MEMO_MAX = 300000;
+let memoSp = space, memoText = { personal: '', work: '' }, memoEdited = 0, memoTimer = null, memoSaveSp = null, memoUnsub = null, memoLoaded = false;
+let memoMode = 'edit'; try { if (localStorage.getItem('duet-memo-mode') === 'view') memoMode = 'view'; } catch (e) {}
+const memoOpen = () => !$('memo').hidden;
+
+function memoStart(u) {
+  if (memoUnsub) { memoUnsub(); memoUnsub = null; }
+  memoText = { personal: '', work: '' }; memoLoaded = false;
+  if (!u) { $('memo').hidden = true; return; }
+  memoUnsub = F.onSnapshot(F.collection(db, 'users', u.uid, 'memos'), { includeMetadataChanges: true }, snap => {
+    // 내가 방금 친 내용은 덮어쓰지 않음 (저장 대기 중이거나 2초 안에 입력했으면)
+    const busy = memoTimer || Date.now() - memoEdited < 2000;
+    snap.docs.forEach(d => { const t = d.data().text; if (typeof t === 'string' && !(busy && d.id === memoSp)) memoText[d.id] = t; });
+    memoLoaded = true;
+    if (memoOpen() && !busy) memoFill();
+    memoStat(snap.metadata.hasPendingWrites ? '저장 중…' : navigator.onLine ? '저장됨' : '기기에 저장됨');
+  }, () => memoStat('연결 오류'));
+  if (memoOnly) openMemo(memoOnly);
+}
+function memoStat(t) { $('mstat').textContent = t; }
+function memoFill() {
+  const ta = $('mtext'), v = memoText[memoSp] || '';
+  if (ta.value !== v) { const s = ta.selectionStart, e = ta.selectionEnd; ta.value = v; if (document.activeElement === ta) ta.setSelectionRange(Math.min(s, v.length), Math.min(e, v.length)); }
+  document.querySelectorAll('#mspace button').forEach(b => b.setAttribute('aria-pressed', b.dataset.sp === memoSp));
+  $('mmode').textContent = memoMode === 'view' ? '편집' : '보기';
+  ta.hidden = memoMode === 'view'; $('mview').hidden = memoMode !== 'view';
+  if (memoMode === 'view') $('mview').innerHTML = v.trim() ? mdRender(v) : '<p class="empty">아직 메모가 없어요. \'편집\'을 눌러 적어 보세요.</p>';
+  if (memoOnly) document.title = 'Duet 메모 · ' + (memoSp === 'work' ? '업무' : '개인');
+}
+function memoFlush() {
+  if (!memoTimer) return; clearTimeout(memoTimer); memoTimer = null;
+  const sp = memoSaveSp, text = memoText[sp] || '';
+  F.setDoc(mref(sp), { text, updated: F.serverTimestamp() }).catch(() => memoStat('저장 실패 · 다시 입력해 주세요'));
+}
+$('mtext').addEventListener('input', () => {
+  let v = $('mtext').value;
+  if (v.length > MEMO_MAX) { v = v.slice(0, MEMO_MAX); $('mtext').value = v; toast('메모가 너무 길어요 (최대 30만 자)', false); }
+  if (memoTimer && memoSaveSp !== memoSp) memoFlush();
+  memoText[memoSp] = v; memoEdited = Date.now(); memoStat('입력 중…');
+  clearTimeout(memoTimer); memoSaveSp = memoSp; memoTimer = setTimeout(memoFlush, 500);
+});
+$('mtext').addEventListener('blur', memoFlush);
+window.addEventListener('pagehide', memoFlush);
+document.addEventListener('visibilitychange', () => { if (document.hidden) memoFlush(); });
+// 목록에서 Enter → 다음 줄도 같은 목록 기호로, 빈 항목에서 Enter → 목록 끝
+$('mtext').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+  const ta = e.target, s = ta.selectionStart; if (s !== ta.selectionEnd) return;
+  const ls = ta.value.lastIndexOf('\n', s - 1) + 1, line = ta.value.slice(ls, s);
+  const m = line.match(/^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) )(.*)$/); if (!m) return;
+  e.preventDefault();
+  if (!m[5].trim()) ta.setRangeText('', ls, s, 'end');
+  else { const next = m[3] ? (+m[3] + 1) + m[4] + ' ' : m[2].replace(/\[[xX]\]/, '[ ]'); ta.setRangeText('\n' + m[1] + next, s, s, 'end'); }
+  ta.dispatchEvent(new Event('input'));
+});
+
+function openMemo(sp) {
+  memoSp = sp === 'work' ? 'work' : 'personal';
+  // 윈도우 앱: 메인 창과 따로 떨어진 메모 창 (크기·위치 기억)
+  if (!memoOnly && window.duetDesktop && window.duetDesktop.openMemo) { window.duetDesktop.openMemo(memoSp); return; }
+  const m = $('memo'), float = !memoOnly && innerWidth >= 720;
+  m.classList.toggle('float', float);
+  m.hidden = false;
+  if (float) memoPlace();
+  memoFill();
+  if (!memoLoaded) memoStat('불러오는 중…');
+  if (memoMode === 'edit' && (float || memoOnly)) $('mtext').focus();
+}
+function closeMemo() {
+  memoFlush();
+  if (memoOnly) { window.close(); return; }
+  $('memo').hidden = true;
+}
+$('memoBtn').onclick = () => openMemo(space);
+$('mclose').onclick = closeMemo;
+$('mmode').onclick = () => {
+  memoFlush(); memoMode = memoMode === 'view' ? 'edit' : 'view';
+  try { localStorage.setItem('duet-memo-mode', memoMode); } catch (e) {}
+  memoFill(); if (memoMode === 'edit') $('mtext').focus();
+};
+document.querySelectorAll('#mspace button').forEach(b => b.onclick = () => { memoFlush(); memoSp = b.dataset.sp; memoFill(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && memoOpen() && !memoOnly) closeMemo(); });
+// 보기 화면의 체크 목록 → 눌러서 체크/해제
+$('mview').addEventListener('change', e => {
+  const ln = e.target.dataset.ln; if (ln == null) return;
+  const L = (memoText[memoSp] || '').split('\n');
+  L[+ln] = L[+ln].replace(/\[([ xX])\]/, (_, c) => c === ' ' ? '[x]' : '[ ]');
+  memoText[memoSp] = L.join('\n'); memoEdited = Date.now();
+  clearTimeout(memoTimer); memoSaveSp = memoSp; memoTimer = setTimeout(memoFlush, 300); memoFill();
+});
+
+// PC 브라우저: 떠 있는 메모 창 — 위쪽 막대를 끌어 옮기고, 오른쪽 아래 모서리로 크기 조절. 위치·크기 기억
+function memoBox() { try { return JSON.parse(localStorage.getItem('duet-memo-box') || 'null'); } catch (e) { return null; } }
+function memoPlace() {
+  const m = $('memo'), b = memoBox() || { w: 420, h: 520, l: innerWidth - 444, t: 80 };
+  const w = Math.min(Math.max(b.w, 300), innerWidth), h = Math.min(Math.max(b.h, 220), innerHeight);
+  m.style.width = w + 'px'; m.style.height = h + 'px';
+  m.style.left = Math.min(Math.max(b.l, 0), innerWidth - w) + 'px'; m.style.top = Math.min(Math.max(b.t, 0), innerHeight - h) + 'px';
+}
+function memoSaveBox() {
+  const m = $('memo'); if (!m.classList.contains('float') || m.hidden) return;
+  const r = m.getBoundingClientRect();
+  try { localStorage.setItem('duet-memo-box', JSON.stringify({ l: Math.round(r.left), t: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) })); } catch (e) {}
+}
+$('mbar').addEventListener('pointerdown', e => {
+  const m = $('memo'); if (!m.classList.contains('float') || e.target.closest('button')) return;
+  const r = m.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, bar = $('mbar');
+  bar.setPointerCapture(e.pointerId);
+  const mv = ev => { m.style.left = Math.min(Math.max(ev.clientX - dx, 0), innerWidth - r.width) + 'px'; m.style.top = Math.min(Math.max(ev.clientY - dy, 0), innerHeight - 40) + 'px'; };
+  const up = () => { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); memoSaveBox(); };
+  bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
+});
+new ResizeObserver(() => memoSaveBox()).observe($('memo'));
+window.addEventListener('resize', () => { if (memoOpen() && $('memo').classList.contains('float')) memoPlace(); });
+
+// 작은 마크다운 변환기 (제목·굵게·기울임·취소선·코드·목록·체크·인용·링크·구분선)
+function mdInline(s) {
+  const keep = [], put = h => '\u0000' + (keep.push(h) - 1) + '\u0000';
+  s = esc(s).replace(/`([^`]+)`/g, (_, c) => put('<code>' + c + '</code>'))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => put('<a href="' + u + '" target="_blank" rel="noopener">' + t + '</a>'))
+    .replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, (_, p, u) => p + put('<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'))
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/__(.+?)__/g, '<b>$1</b>')
+    .replace(/~~(.+?)~~/g, '<s>$1</s>')
+    .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1<i>$2</i>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
+}
+function mdRender(src) {
+  const L = src.replace(/\r/g, '').split('\n'); let h = '', list = null, para = [], quote = [], code = null;
+  const endPara = () => { if (para.length) { h += '<p>' + para.map(mdInline).join('<br>') + '</p>'; para = []; } };
+  const endQuote = () => { if (quote.length) { h += '<blockquote>' + quote.map(mdInline).join('<br>') + '</blockquote>'; quote = []; } };
+  const endList = () => { if (list) { h += '</' + list + '>'; list = null; } };
+  const endAll = () => { endPara(); endQuote(); endList(); };
+  const open = t => { endPara(); endQuote(); if (list !== t) { endList(); list = t; return true; } return false; };
+  L.forEach((ln, i) => {
+    if (code) { if (/^\s*```/.test(ln)) { h += '<pre><code>' + esc(code.join('\n')) + '</code></pre>'; code = null; } else code.push(ln); return; }
+    let m;
+    if (/^\s*```/.test(ln)) { endAll(); code = []; return; }
+    if (!ln.trim()) { endAll(); return; }
+    if ((m = ln.match(/^(#{1,6})\s+(.*)$/))) { endAll(); const n = Math.min(m[1].length, 3); h += `<h${n}>${mdInline(m[2])}</h${n}>`; return; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(ln)) { endAll(); h += '<hr>'; return; }
+    if ((m = ln.match(/^>\s?(.*)$/))) { endPara(); endList(); quote.push(m[1]); return; }
+    if ((m = ln.match(/^\s*[-*+]\s+\[([ xX])\]\s?(.*)$/))) {
+      if (open('ul')) h += '<ul>';
+      const on = m[1] !== ' '; h += `<li class="tk${on ? ' dn' : ''}"><input type="checkbox" data-ln="${i}"${on ? ' checked' : ''}><span>${mdInline(m[2])}</span></li>`; return;
+    }
+    if ((m = ln.match(/^\s*[-*+]\s+(.*)$/))) { if (open('ul')) h += '<ul>'; h += '<li>' + mdInline(m[1]) + '</li>'; return; }
+    if ((m = ln.match(/^\s*(\d+)[.)]\s+(.*)$/))) { if (open('ol')) h += `<ol start="${+m[1]}">`; h += '<li>' + mdInline(m[2]) + '</li>'; return; }
+    endQuote(); endList(); para.push(ln);
+  });
+  if (code) h += '<pre><code>' + esc(code.join('\n')) + '</code></pre>';
+  endAll(); return h;
+}
+
 // ---------- 계정 ----------
 function deskInfo() {
   const now = Date.now(), next = deskAlarms().filter(a => a.at > now).sort((a, b) => a.at - b.at)[0];
@@ -754,7 +913,7 @@ function deskInfo() {
   return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 43'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 44'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
@@ -776,6 +935,7 @@ A.onAuthStateChanged(auth, u => {
   if (unsub) { unsub(); unsub = null; }
   if (unsubT) { unsubT(); unsubT = null; }
   user = u; cacheAll = {}; byId = {}; cache = (cacheAll[space] = {}); trash = []; purged = false; migChecked = false; backedUp = false;
+  memoStart(u);
   if (!u) { show('login'); return; }
   const me = $('me'); me.textContent = (u.displayName || u.email || '?').slice(0, 1);
   if (u.photoURL) { const img = new Image(); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => { me.textContent = ''; me.appendChild(img); }; img.src = u.photoURL; }

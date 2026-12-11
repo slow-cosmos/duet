@@ -35,6 +35,31 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.3px}
 .sync{font-size:12px;color:var(--mute);white-space:nowrap}
 .sync i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:5px;vertical-align:0}
 .sync.on i{background:#7bd23f;box-shadow:0 0 0 3px rgba(123,210,63,.22)}.sync.wait i{background:#f5a524}.sync.off i{background:var(--must)}
+#memo{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+#memo[hidden]{display:none}
+#memo.float{inset:auto;padding-top:0;border-radius:14px;border:1px solid var(--line);box-shadow:0 12px 40px rgba(0,0,0,.22);resize:both;overflow:hidden;min-width:300px;min-height:220px;max-width:100vw;max-height:100dvh}
+.mbar{display:flex;align-items:center;gap:6px;padding:6px 6px 6px 14px;border-bottom:1px solid var(--line);flex:none;user-select:none}
+#memo.float .mbar{cursor:move;background:var(--paper)}
+.mbar b{font-size:16px}
+.mbar .space{margin-right:auto}
+.mstat{font-size:12px;color:var(--mute);white-space:nowrap}
+.mmode{flex:none;height:32px;padding:0 12px;border-radius:9px;font-size:13px;font-weight:600;background:var(--paper);color:var(--ink)}
+#memo.float .mmode{background:var(--bg)}
+#mtext{flex:1;min-height:0;width:100%;border:0;resize:none;outline:none;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);font:15px/1.65 "Pretendard Variable",Pretendard,system-ui,sans-serif}
+#mtext::placeholder{color:var(--mute);opacity:.8}
+.md{flex:1;min-height:0;overflow:auto;padding:12px 16px calc(16px + env(safe-area-inset-bottom));font-size:15px;line-height:1.65;overflow-wrap:anywhere}
+.md>:first-child{margin-top:0}
+.md h1{font-size:22px;margin:16px 0 6px}.md h2{font-size:18px;margin:14px 0 4px}.md h3{font-size:16px;margin:12px 0 2px}
+.md p{margin:0 0 10px}.md ul,.md ol{margin:0 0 10px;padding-left:22px}.md ul{list-style:disc;display:block}.md ol{display:block}.md ol{list-style:decimal}.md li{margin:2px 0}
+.md li.tk{list-style:none;margin-left:-22px;display:flex;gap:8px;align-items:flex-start}
+.md li.tk input{width:18px;height:18px;margin-top:4px;accent-color:var(--ink);flex:none}
+.md li.tk.dn>span{color:var(--mute);text-decoration:line-through}
+.md code{background:var(--paper);border-radius:5px;padding:1px 5px;font:13px ui-monospace,Consolas,monospace}
+.md pre{background:var(--paper);border-radius:10px;padding:10px 12px;overflow:auto;margin:0 0 10px}.md pre code{padding:0;background:none}
+.md blockquote{margin:0 0 10px;padding:2px 12px;border-left:3px solid var(--line);color:var(--mute)}
+.md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.md a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.md .empty{color:var(--mute)}
 .tb{width:38px;height:38px}.tb svg{width:20px;height:20px}
 .me{width:34px;height:34px;border-radius:50%;background:#ffffff;border:1px solid var(--line);overflow:hidden;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
 .me img{width:100%;height:100%;object-fit:cover}
@@ -228,7 +253,7 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 </div></div>
 
 <div id="app" hidden>
-  <div class="top"><h1>Duet</h1><div class="space" id="space" role="group" aria-label="개인 업무"><button data-sp="personal" aria-pressed="true">개인</button><button data-sp="work" aria-pressed="false">업무</button></div><span class="sync" id="sync"><i></i><span>연결 중</span></span><button class="ib tb" id="trashBtn" aria-label="휴지통"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button class="me" id="me" aria-label="계정"></button></div>
+  <div class="top"><h1>Duet</h1><div class="space" id="space" role="group" aria-label="개인 업무"><button data-sp="personal" aria-pressed="true">개인</button><button data-sp="work" aria-pressed="false">업무</button></div><span class="sync" id="sync"><i></i><span>연결 중</span></span><button class="ib tb" id="memoBtn" aria-label="메모"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5M8.5 9h7M8.5 12.5h4"/></svg></button><button class="ib tb" id="trashBtn" aria-label="휴지통"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button><button class="me" id="me" aria-label="계정"></button></div>
   <div class="nav">
     <button class="ib" id="prev" aria-label="이전">‹</button>
     <button class="lbl" id="lbl" aria-label="달력 열기"><span id="lbltx"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></button>
@@ -251,6 +276,11 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
   </div>
 </div>
 
+<div id="memo" hidden role="dialog" aria-label="메모">
+  <div class="mbar" id="mbar"><b>메모</b><div class="space" id="mspace" role="group" aria-label="개인 업무 메모"><button data-sp="personal" aria-pressed="true">개인</button><button data-sp="work" aria-pressed="false">업무</button></div><span class="mstat" id="mstat"></span><button class="mmode" id="mmode">보기</button><button class="ib tb" id="mclose" aria-label="메모 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <textarea id="mtext" spellcheck="false" placeholder="메모를 적어 보세요&#10;&#10;# 제목   **굵게**   *기울임*   `코드`&#10;- 목록   1. 번호 목록   &gt; 인용&#10;- [ ] 체크 목록   [링크](https://…)&#10;&#10;오른쪽 위 '보기'를 누르면 꾸며진 모양으로 보여요."></textarea>
+  <div class="md" id="mview" hidden></div>
+</div>
 <div class="sheet" id="sheet"><div class="panel">
   <input id="edit" aria-label="내용 수정" placeholder="내용" enterkeyhint="done" maxlength="300">
   <div class="acts">

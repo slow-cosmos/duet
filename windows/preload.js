@@ -3,4 +3,5 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('duetDesktop', {
   notify: (title, body) => ipcRenderer.send('duet-notify', { title, body }),
+  openMemo: space => ipcRenderer.send('duet-memo', space === 'work' ? 'work' : 'personal'),
 });
