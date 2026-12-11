@@ -45,6 +45,9 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 // ---------- 상태 ----------
 let view = 'a', cur = new Date(), cache = {}, user = null, unsub = null, pending = false;
+// 개인 / 업무 탭: 데이터는 항목마다 space 로 구분
+let space = 'personal'; try { if (localStorage.getItem('duet-space') === 'work') space = 'work'; } catch (e) {}
+let cacheAll = {}, byId = {}; // cacheAll[space][key] = {must, want}, byId[id] = 서버에 저장된 항목
 let trash = [], unsubT = null, purged = false;
 let drag = null, lp = null, noClick = 0;
 let selMode = false, sel = new Set(); // 여러 개 선택
@@ -63,14 +66,36 @@ function viewGroups() {
 const curKeys = () => viewGroups().map(g => g.k);
 const cleanSubs = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done })) : [];
 const clean = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs), ...(/^\d\d:\d\d$/.test(x.time || '') ? { time: x.time } : {}) })) : [];
-const ref = k => F.doc(db, 'users', user.uid, 'periods', k);
+const iref = id => F.doc(db, 'users', user.uid, 'items', id);
+const pref = k => F.doc(db, 'users', user.uid, 'periods', k); // 예전 저장 방식(이전용으로만 읽음)
 
+// 할 일 하나 = 문서 하나 (users/{uid}/items/{id}). 바뀐 칸만 합쳐서 써서
+// 폰·PC에서 동시에, 또는 오프라인에서 따로 고쳐도 서로 덮어쓰지 않음
 function save(k, d = get(k)) {
   cache[k] = d;
   render();
+  if (!user) return;
+  const batch = F.writeBatch(db); let n = 0;
+  const present = new Set();
+  for (const kk in cache) for (const kind of ['must', 'want']) for (const x of cache[kk][kind]) present.add(x.id);
+  for (const kind of ['must', 'want']) d[kind].forEach((x, i) => {
+    const s0 = byId[x.id];
+    const want = { space, key: k, kind, order: i, t: x.t, done: !!x.done, fold: !!x.fold, subs: x.subs || [], time: x.time || null };
+    const diff = {};
+    for (const f in want) if (!s0 || JSON.stringify(s0[f] ?? null) !== JSON.stringify(want[f] ?? null)) diff[f] = want[f];
+    if (!Object.keys(diff).length) return;
+    if (!s0) diff.created = Date.now();
+    diff.updated = F.serverTimestamp();
+    batch.set(iref(x.id), diff, { merge: true }); n++;
+    byId[x.id] = { ...(s0 || {}), ...want, id: x.id };
+  });
+  // 이 기간에서 빠졌고 화면 어디에도 없는 항목 = 지운 것
+  for (const id in byId) {
+    const s0 = byId[id];
+    if (s0.space === space && s0.key === k && !present.has(id)) { batch.delete(iref(id)); delete byId[id]; n++; }
+  }
   // await 하지 않음: 오프라인이면 기기에 먼저 저장되고, 연결되면 서버로 올라감
-  F.setDoc(ref(k), { must: d.must, want: d.want, updated: F.serverTimestamp() })
-    .catch(e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '저장 실패'));
+  if (n) batch.commit().catch(e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '저장 실패'));
 }
 
 function setSync(cls, t) { $('sync').className = 'sync ' + cls; $('sync').lastChild.textContent = t; }
@@ -420,8 +445,8 @@ function nativeSync() {
 function deskAlarms() {
   const out = [], base = new Date();
   for (let i = -1; i <= 1; i++) {
-    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i), k = 'd-' + ymd(d), doc = get(k), timed = [];
-    for (const kind of ['must', 'want']) for (const it of doc[kind]) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i), k = 'd-' + ymd(d), timed = [];
+    for (const doc of Object.values(cacheAll).map(c => c[k]).filter(Boolean)) for (const kind of ['must', 'want']) for (const it of doc[kind]) {
       if (it.done || !it.time) continue;
       const [h, m] = it.time.split(':').map(Number);
       timed.push(it.time + ' ' + it.t);
@@ -446,26 +471,12 @@ function deskTick() {
 }
 if (window.duetDesktop) setInterval(deskTick, 20000);
 
-// 잠깐 일요일 기준으로 옮겨졌던 'w-일요일' 문서를 다시 'w-다음 날(월요일)' 문서로 합치고 지움 (여러 기기에서 돌아도 안전)
-let weeksMigrated = false;
+// 잠깐 일요일 기준이었던 주 키('w-일요일')를 월요일 키로
 function oldWeekToNew(k) {
   const m = /^w-(\d{4})-(\d\d)-(\d\d)$/.exec(k); if (!m) return null;
   const d = new Date(+m[1], +m[2] - 1, +m[3]); if (d.getDay() !== 0) return null;
   d.setDate(d.getDate() + 1); return 'w-' + ymd(d);
 }
-function migrateWeeks() {
-  if (weeksMigrated || !user) return; weeksMigrated = true;
-  for (const k of Object.keys(cache)) {
-    const nk = oldWeekToNew(k); if (!nk) continue;
-    const src = cache[k], dst = get(nk);
-    const merged = { must: [...dst.must], want: [...dst.want] };
-    for (const kind of ['must', 'want']) for (const it of src[kind]) if (!merged[kind].some(x => x.id === it.id)) merged[kind].push(it);
-    save(nk, merged);
-    F.deleteDoc(ref(k)).catch(() => {});
-    delete cache[k];
-  }
-}
-
 function setTime(t) {
   if (!editing) return; const { k, list, idx, it } = find(editing.id, editing.kind, editing.key); if (idx < 0) return;
   const { time, ...rest } = it; list[idx] = t ? { ...rest, time: t } : rest; save(k); nativeSync();
@@ -520,7 +531,7 @@ function moveTo(k2) {
 const DAY_MS = 864e5, KEEP = 30;
 const tref = id => F.doc(db, 'users', user.uid, 'trash', id);
 function toTrash(entry) {
-  const id = uid(); F.setDoc(tref(id), { ...entry, deletedAt: Date.now() }).catch(() => {}); return id;
+  const id = uid(); F.setDoc(tref(id), { ...entry, space, deletedAt: Date.now() }).catch(() => {}); return id;
 }
 $('aDel').onclick = () => {
   const { k, list, idx, it } = find(editing.id, editing.kind, editing.key);
@@ -537,14 +548,16 @@ $('aDel').onclick = () => {
   closeSheet(); save(k); toast('휴지통으로 옮겼어요', true);
 };
 function restore(t) {
-  t = { ...t, key: oldWeekToNew(t.key) || t.key };
-  const d = get(t.key); cache[t.key] = d; const l = [...d[t.kind]];
+  const key = oldWeekToNew(t.key) || t.key, sp = t.space === 'work' ? 'work' : 'personal';
+  const base = { space: sp, key, kind: t.kind === 'want' ? 'want' : 'must', order: 1e6, fold: false, subs: [], time: null, created: Date.now(), updated: F.serverTimestamp() };
   if (t.sub) {
-    const i = l.findIndex(x => x.id === t.parentId);
-    if (i >= 0) l[i] = { ...l[i], subs: [...l[i].subs, t.sub], fold: false, done: false };
-    else l.push({ id: uid(), t: t.sub.t, done: t.sub.done, fold: false, subs: [] }); // 상위가 없으면 일반 항목으로
-  } else if (t.item && !l.some(x => x.id === t.item.id)) l.push(t.item);
-  d[t.kind] = l; save(t.key); F.deleteDoc(tref(t.id)).catch(() => {});
+    const p = byId[t.parentId];
+    if (p) F.setDoc(iref(p.id), { subs: [...(p.subs || []), t.sub], fold: false, done: false, updated: F.serverTimestamp() }, { merge: true });
+    else F.setDoc(iref(uid()), { ...base, t: t.sub.t, done: !!t.sub.done }); // 상위가 없으면 일반 항목으로
+  } else if (t.item && !byId[t.item.id]) {
+    F.setDoc(iref(t.item.id), { ...base, t: t.item.t, done: !!t.item.done, fold: !!t.item.fold, subs: cleanSubs(t.item.subs), time: t.item.time || null });
+  }
+  F.deleteDoc(tref(t.id)).catch(() => {});
 }
 function keyName(k) {
   const [p, ...r] = k.split('-'); const n = r.map(Number);
@@ -626,6 +639,114 @@ $('undo').onclick = () => {
   $('toast').classList.remove('show'); save(L.k);
 };
 
+// ---------- 예전 저장 방식(기간별 목록) → 할 일 하나씩 이전 ----------
+// 1) 이전 전 상태를 통째로 백업(backups/pre-v2, 지우지 않음) 2) 항목 문서로 복사 3) 완료 표시(meta/v2)
+// 예전 문서(periods)는 지우지 않고 그대로 둠. 같은 id로 쓰기 때문에 두 기기에서 동시에 돌아도 결과가 같음
+let migChecked = false, backedUp = false;
+async function migrateToItems() {
+  if (!user) return;
+  const metaRef = F.doc(db, 'users', user.uid, 'meta', 'v2');
+  try {
+    const m = await F.getDoc(metaRef);
+    if (m.exists() && m.data().done) return;
+    const old = await F.getDocs(F.collection(db, 'users', user.uid, 'periods'));
+    if (!old.empty) {
+      const periods = {};
+      old.docs.forEach(d => { const x = d.data(); periods[d.id] = { must: clean(x.must), want: clean(x.want) }; });
+      await F.setDoc(F.doc(db, 'users', user.uid, 'backups', 'pre-v2'), { at: Date.now(), kind: 'pre-v2', periods });
+      const commits = []; let batch = F.writeBatch(db), n = 0;
+      for (const [pk, pd] of Object.entries(periods)) {
+        const key = oldWeekToNew(pk) || pk; if (!/^[dwm]-/.test(key)) continue;
+        for (const kind of ['must', 'want']) pd[kind].forEach((it, i) => {
+          if (byId[it.id]) return; // 이미 새 방식으로 있는 항목은 건드리지 않음
+          batch.set(iref(it.id), { space: 'personal', key, kind, order: i, t: it.t, done: it.done, fold: it.fold, subs: it.subs, time: it.time || null, created: Date.now(), updated: F.serverTimestamp() });
+          if (++n % 400 === 0) { commits.push(batch.commit()); batch = F.writeBatch(db); }
+        });
+      }
+      commits.push(batch.commit()); await Promise.all(commits);
+    }
+    await F.setDoc(metaRef, { done: true, at: Date.now() });
+  } catch (e) { migChecked = false; } // 실패하면 다음에 다시
+}
+
+// ---------- 자동 백업 (하루 한 번, 30일 보관) · 되돌리기 · 내보내기 ----------
+const bref = id => F.doc(db, 'users', user.uid, 'backups', id);
+async function maybeBackup() {
+  if (backedUp || !user) return; backedUp = true;
+  try {
+    const today = ymd(new Date()), b = await F.getDoc(bref(today));
+    if (!b.exists()) {
+      const items = Object.values(byId);
+      if (!items.length) { backedUp = false; return; } // 비어 있으면 백업하지 않고 다음에 다시(빈 백업이 남지 않게)
+      await F.setDoc(bref(today), { at: Date.now(), items });
+    }
+    const cut = ymd(new Date(Date.now() - 30 * 864e5));
+    const all = await F.getDocs(F.collection(db, 'users', user.uid, 'backups'));
+    all.docs.forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d.id) && d.id < cut) F.deleteDoc(d.ref).catch(() => {}); });
+  } catch (e) { backedUp = false; }
+}
+const backupItems = data => data.items || Object.entries(data.periods || {}).flatMap(([pk, pd]) => {
+  const key = oldWeekToNew(pk) || pk;
+  return ['must', 'want'].flatMap(kind => clean(pd[kind]).map((it, i) => ({ ...it, space: 'personal', key, kind, order: i, time: it.time || null })));
+});
+function backupName(id, data) {
+  if (id === 'pre-v2') return '저장 방식 바꾸기 전';
+  if (id.startsWith('before-restore-')) { const d = new Date(+id.slice(15)); return '되돌리기 직전 · ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  const [y, m, dd] = id.split('-').map(Number); return y + '년 ' + m + '월 ' + dd + '일';
+}
+async function openBackups() {
+  $('acct').classList.remove('open'); $('bkS').classList.add('open');
+  $('bkl').innerHTML = '<li class="empty">불러오는 중…</li>';
+  try {
+    const all = await F.getDocs(F.collection(db, 'users', user.uid, 'backups'));
+    const list = all.docs.map(d => ({ id: d.id, data: d.data() })).sort((a, b) => (b.data.at || 0) - (a.data.at || 0));
+    $('bkl').innerHTML = list.length ? list.map(b => `<li class="tr" data-id="${esc(b.id)}"><div><p>${esc(backupName(b.id, b.data))}</p><small>할 일 ${backupItems(b.data).length}개</small></div><button data-b="restore">되돌리기</button></li>`).join('')
+      : '<li class="empty">아직 백업이 없어요. 하루에 한 번 앱을 열면 자동으로 만들어져요.</li>';
+  } catch (e) { $('bkl').innerHTML = '<li class="empty">백업을 불러오지 못했어요 (인터넷 연결 확인)</li>'; }
+}
+let bkArm = '';
+$('bkl').onclick = async e => {
+  const b = e.target.closest('[data-b]'); if (!b) return;
+  const id = b.closest('.tr').dataset.id;
+  if (bkArm !== id) { bkArm = id; b.textContent = '한 번 더 누르면 되돌려요'; setTimeout(() => { if (bkArm === id) { bkArm = ''; b.textContent = '되돌리기'; } }, 4000); return; }
+  bkArm = ''; b.textContent = '되돌리는 중…';
+  try {
+    const snap = await F.getDoc(bref(id)); if (!snap.exists()) throw 0;
+    const items = backupItems(snap.data());
+    await F.setDoc(bref('before-restore-' + Date.now()), { at: Date.now(), items: Object.values(byId) }); // 지금 상태도 먼저 백업
+    const keep = new Set(items.map(x => x.id)); const commits = []; let batch = F.writeBatch(db), n = 0;
+    const add = () => { if (++n % 400 === 0) { commits.push(batch.commit()); batch = F.writeBatch(db); } };
+    for (const id2 in byId) if (!keep.has(id2)) { batch.delete(iref(id2)); add(); }
+    for (const it of items) {
+      batch.set(iref(it.id), { space: it.space === 'work' ? 'work' : 'personal', key: it.key, kind: it.kind === 'want' ? 'want' : 'must', order: it.order || 0,
+        t: it.t, done: !!it.done, fold: !!it.fold, subs: cleanSubs(it.subs), time: it.time || null, created: Date.now(), updated: F.serverTimestamp() }); add();
+    }
+    commits.push(batch.commit()); await Promise.all(commits);
+    $('bkS').classList.remove('open'); toast(backupName(id, {}) + ' 상태로 되돌렸어요', false);
+  } catch (err) { b.textContent = '실패 · 다시 시도'; }
+};
+$('bkExport').onclick = () => {
+  const data = { app: 'Duet', exportedAt: new Date().toISOString(), items: Object.values(byId), trash };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+  a.download = 'duet-' + ymd(new Date()) + '.json'; document.body.appendChild(a); a.click(); a.remove();
+};
+$('bkClose').onclick = () => $('bkS').classList.remove('open');
+$('bkS').onclick = e => { if (e.target.id === 'bkS') $('bkS').classList.remove('open'); };
+$('backupBtn').onclick = openBackups;
+
+// ---------- 개인 / 업무 ----------
+function setSpace(sp) {
+  space = sp === 'work' ? 'work' : 'personal';
+  try { localStorage.setItem('duet-space', space); } catch (e) {}
+  cache = (cacheAll[space] = cacheAll[space] || {});
+  selMode = false; sel = new Set(); addingSub = null;
+  document.querySelectorAll('#space button').forEach(b => b.setAttribute('aria-pressed', b.dataset.sp === space));
+  render();
+}
+document.querySelectorAll('#space button').forEach(b => b.onclick = () => setSpace(b.dataset.sp));
+setSpace(space);
+
 // ---------- 계정 ----------
 function deskInfo() {
   const now = Date.now(), next = deskAlarms().filter(a => a.at > now).sort((a, b) => a.at - b.at)[0];
@@ -633,7 +754,7 @@ function deskInfo() {
   return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 42'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 43'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };
@@ -654,16 +775,28 @@ A.getRedirectResult(auth).catch(e => { $('lerr').textContent = '로그인 실패
 A.onAuthStateChanged(auth, u => {
   if (unsub) { unsub(); unsub = null; }
   if (unsubT) { unsubT(); unsubT = null; }
-  user = u; cache = {}; trash = []; purged = false;
+  user = u; cacheAll = {}; byId = {}; cache = (cacheAll[space] = {}); trash = []; purged = false; migChecked = false; backedUp = false;
   if (!u) { show('login'); return; }
   const me = $('me'); me.textContent = (u.displayName || u.email || '?').slice(0, 1);
   if (u.photoURL) { const img = new Image(); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onload = () => { me.textContent = ''; me.appendChild(img); }; img.src = u.photoURL; }
   show('app'); render(); updSync();
-  unsub = F.onSnapshot(F.collection(db, 'users', u.uid, 'periods'), { includeMetadataChanges: true }, snap => {
-    const next = {};
-    snap.docs.forEach(d => { const x = d.data(); next[d.id] = { must: clean(x.must), want: clean(x.want) }; });
-    cache = next; pending = snap.metadata.hasPendingWrites; updSync();
-    if (!snap.metadata.fromCache) migrateWeeks();
+  unsub = F.onSnapshot(F.collection(db, 'users', u.uid, 'items'), { includeMetadataChanges: true }, snap => {
+    const all = {}, ids = {};
+    snap.docs.forEach(doc => {
+      const x = doc.data(); if (!x || typeof x.t !== 'string' || typeof x.key !== 'string') return;
+      const sp = x.space === 'work' ? 'work' : 'personal', kind = x.kind === 'want' ? 'want' : 'must';
+      const it = { id: doc.id, t: x.t.slice(0, 300), done: !!x.done, fold: !!x.fold, subs: cleanSubs(x.subs), ...(/^\d\d:\d\d$/.test(x.time || '') ? { time: x.time } : {}) };
+      ids[doc.id] = { ...it, space: sp, key: x.key, kind, order: typeof x.order === 'number' ? x.order : 0, time: it.time || null };
+      ((all[sp] = all[sp] || {})[x.key] = all[sp][x.key] || { must: [], want: [] })[kind].push(it);
+    });
+    for (const sp in all) for (const k in all[sp]) for (const kind of ['must', 'want'])
+      all[sp][k][kind].sort((a, b) => (ids[a.id].order - ids[b.id].order) || (a.id < b.id ? -1 : 1));
+    cacheAll = all; byId = ids; cache = (cacheAll[space] = cacheAll[space] || {});
+    pending = snap.metadata.hasPendingWrites; updSync();
+    if (!snap.metadata.fromCache) {
+      if (!migChecked) { migChecked = true; migrateToItems().then(() => maybeBackup()); }
+      else maybeBackup();
+    }
     render(); // 하위 항목 입력 중이면 render()가 목록을 건드리지 않음
   }, e => setSync('off', e.code === 'permission-denied' ? '권한 오류' : '연결 오류'));
   unsubT = F.onSnapshot(F.collection(db, 'users', u.uid, 'trash'), snap => {
