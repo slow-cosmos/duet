@@ -152,7 +152,7 @@ class DuetWidget : GlanceAppWidget() {
             val tab = prefs[TabKey]?.takeIf { it in views } ?: views.first()
             val hideOn = Settings.hide(ctx)
             val hidden = hideOn && (prefs[RevealKey] ?: 0L) < System.currentTimeMillis()
-            Content(views, tab, hidden, hideOn, parse(prefs[DataKey]))
+            Content(views, tab, hidden, hideOn, parse(prefs[DataKey]), Settings.space(ctx))
         }
     }
 }
@@ -167,6 +167,14 @@ class ToggleAction : ActionCallback {
         val kind = parameters[KindP] ?: return
         val id = parameters[IdP] ?: return
         Repo.toggle(id)
+        refreshAllWidgets(context)
+    }
+}
+
+/** 위젯 제목 옆 개인/업무 버튼: 누를 때마다 바뀜 (빠른 추가도 이쪽으로) */
+class SpaceAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        Settings.setSpace(context, if (Settings.space(context) == "work") "personal" else "work")
         refreshAllWidgets(context)
     }
 }
@@ -225,14 +233,16 @@ fun webIntent(): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(WEB_URL))
 
 // ---------- 화면 (웹앱 모양 그대로: 제목줄 · Day/Week/Month 탭 · 위아래 두 섹션) ----------
 @Composable
-private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?) {
+private fun Content(views: List<String>, tab: String, hidden: Boolean, hideOn: Boolean, data: WidgetData?, space: String) {
     // 바깥 흰 판을 없애고(폰 런처가 바깥 모서리를 자기 곡선으로 깎기 때문),
     // 제목 카드·섹션을 모두 같은 16dp 모서리의 카드로 → 모든 테두리가 같은 모양
     Column(modifier = GlanceModifier.fillMaxSize().padding(6.dp).clickable(openWeb())) {
         Column(modifier = GlanceModifier.fillMaxWidth().background(Bg).cornerRadius(16.dp).padding(8.dp)) {
             Row(modifier = GlanceModifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Duet", style = TextStyle(color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = GlanceModifier.clickable(openWeb()))
-                Spacer(GlanceModifier.width(10.dp))
+                Spacer(GlanceModifier.width(8.dp))
+                SpaceSeg(space)
+                Spacer(GlanceModifier.width(8.dp))
                 Text(data?.label ?: "", style = TextStyle(color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = GlanceModifier.defaultWeight().clickable(openWeb()))
                 if (hideOn && !hidden) {
                     CircleButton(R.drawable.ic_hide, "가리기", actionRunCallback<HideAction>())
@@ -309,6 +319,25 @@ private fun androidx.glance.layout.ColumnScope.BlurSection(list: List<Item>, bg:
 }
 
 /** 동그란 아이콘 버튼 */
+/** 개인 | 업무 — 웹앱 제목 옆 버튼과 같은 모양, 아무 쪽이나 누르면 전환 */
+@Composable
+private fun SpaceSeg(space: String) {
+    Row(
+        modifier = GlanceModifier.background(Paper).cornerRadius(10.dp).padding(2.dp).clickable(actionRunCallback<SpaceAction>()),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("personal" to "개인", "work" to "업무").forEach { (v, name) ->
+            val on = v == space
+            Box(
+                modifier = GlanceModifier.cornerRadius(8.dp).background(if (on) Ink else Paper)
+                    .padding(horizontal = 7.dp, vertical = 3.dp).clickable(actionRunCallback<SpaceAction>()),
+            ) {
+                Text(name, style = TextStyle(color = if (on) Bg else Mute, fontSize = 11.sp, fontWeight = FontWeight.Medium))
+            }
+        }
+    }
+}
+
 @Composable
 private fun CircleButton(icon: Int, label: String, action: Action) {
     Box(

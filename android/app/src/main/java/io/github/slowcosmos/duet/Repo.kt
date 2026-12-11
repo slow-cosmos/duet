@@ -101,7 +101,7 @@ object Repo {
     suspend fun load(tab: String, space: String): WidgetData {
         val user = FirebaseAuth.getInstance().currentUser ?: return WidgetData(signedIn = false)
         val now = LocalDate.now()
-        val suffix = if (space == "work") " · 업무" else ""
+        val suffix = ""
         if (tab == "a") {
             // 이번 주 Day(월~일)는 한 목록으로 합치고 항목마다 날짜 표시, 그리고 Week, Month
             val weekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
