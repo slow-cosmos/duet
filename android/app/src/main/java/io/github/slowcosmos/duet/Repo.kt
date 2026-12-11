@@ -14,7 +14,7 @@ import java.time.temporal.TemporalAdjusters
 
 const val WEB_URL = "https://slow-cosmos.github.io/duet/"
 
-/** 웹앱과 같은 데이터 구조: users/{uid}/periods/{d-YYYY-MM-DD | w-월요일날짜} 문서의 must/want 배열 */
+/** 웹앱과 같은 데이터: 할 일 하나 = 문서 하나 (users/{uid}/items/{id}: space, key, kind, order, t, done, subs, time) */
 data class Item(val id: String, val text: String, val done: Boolean, val subDone: Int, val subTotal: Int, val key: String = "", val tag: String = "")
 
 data class Period(val key: String, val must: List<Item>, val want: List<Item>)
@@ -33,38 +33,57 @@ data class WidgetData(
 object Repo {
     private val DAYS = listOf("월", "화", "수", "목", "금", "토", "일")
 
+    /** 서버에 저장된 할 일 하나 */
+    data class Raw(
+        val id: String, val key: String, val kind: String, val space: String, val order: Double,
+        val t: String, val done: Boolean, val time: String?, val subs: List<Map<*, *>>,
+    )
+
     fun dayKey(d: LocalDate = LocalDate.now()) = "d-$d"
     fun weekKey(d: LocalDate = LocalDate.now()) =
         "w-" + d.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    fun monthKey(d: LocalDate = LocalDate.now()) = "m-%04d-%02d".format(d.year, d.monthValue)
 
-    private fun periods(uid: String) =
-        FirebaseFirestore.getInstance().collection("users").document(uid).collection("periods")
+    private fun items(uid: String) =
+        FirebaseFirestore.getInstance().collection("users").document(uid).collection("items")
 
-    /** 인터넷이 없으면 기기에 저장된 값으로 */
-    suspend fun read(uid: String, key: String): DocumentSnapshot? {
-        val ref = periods(uid).document(key)
-        return withTimeoutOrNull(8000) {
-            try { ref.get().await() } catch (e: Exception) { null }
-        } ?: try { ref.get(Source.CACHE).await() } catch (e: Exception) { null }
+    private fun toRaw(d: DocumentSnapshot): Raw? {
+        val t = d.getString("t") ?: return null
+        val key = d.getString("key") ?: return null
+        return Raw(
+            id = d.id, key = key,
+            kind = if (d.getString("kind") == "want") "want" else "must",
+            space = if (d.getString("space") == "work") "work" else "personal",
+            order = (d.get("order") as? Number)?.toDouble() ?: 0.0,
+            t = t, done = d.getBoolean("done") == true,
+            time = d.getString("time")?.takeIf { Regex("^\\d\\d:\\d\\d$").matches(it) },
+            subs = (d.get("subs") as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList(),
+        )
     }
 
-    @Suppress("UNCHECKED_CAST")
-    fun rawList(snap: DocumentSnapshot?, kind: String): List<Map<String, Any?>> =
-        (snap?.get(kind) as? List<*>)?.mapNotNull { it as? Map<String, Any?> } ?: emptyList()
+    /** 여러 기간(key)의 할 일을 한 번에. 인터넷이 없으면 기기에 저장된 값으로 */
+    suspend fun readKeys(uid: String, keys: List<String>): List<Raw> {
+        if (keys.isEmpty()) return emptyList()
+        val q = items(uid).whereIn("key", keys.distinct().take(30))
+        val snap = withTimeoutOrNull(8000) { try { q.get().await() } catch (e: Exception) { null } }
+            ?: try { q.get(Source.CACHE).await() } catch (e: Exception) { null }
+        return snap?.documents?.mapNotNull { toRaw(it) } ?: emptyList()
+    }
 
-    private fun toItems(raw: List<Map<String, Any?>>): List<Item> = raw.mapNotNull { m ->
-        val text = m["t"] as? String ?: return@mapNotNull null
-        val subs = (m["subs"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
-        Item(
-            id = m["id"]?.toString() ?: return@mapNotNull null,
-            text = text,
-            done = m["done"] == true,
-            subDone = subs.count { it["done"] == true },
-            subTotal = subs.size,
-        )
-    }.sortedBy { it.done } // 웹앱처럼 완료한 항목은 아래로
+    suspend fun readItem(uid: String, id: String, cacheOnly: Boolean = false): Raw? {
+        val ref = items(uid).document(id)
+        val snap = if (cacheOnly) null else withTimeoutOrNull(6000) { try { ref.get().await() } catch (e: Exception) { null } }
+        return (snap ?: try { ref.get(Source.CACHE).await() } catch (e: Exception) { null })?.let { if (it.exists()) toRaw(it) else null }
+    }
 
-    fun monthKey(d: LocalDate = LocalDate.now()) = "m-%04d-%02d".format(d.year, d.monthValue)
+    private fun toItem(r: Raw, tag: String = "") =
+        Item(r.id, r.t, r.done, r.subs.count { it["done"] == true }, r.subs.size, r.key, tag)
+
+    /** 웹앱과 같은 순서(저장된 순서), 완료한 항목은 아래로 */
+    private fun listFor(raws: List<Raw>, key: String, kind: String, tag: String = "") =
+        raws.filter { it.key == key && it.kind == kind }
+            .sortedWith(compareBy<Raw>({ it.order }, { it.id }))
+            .map { toItem(it, tag) }.sortedBy { it.done }
 
     fun keyFor(tab: String, d: LocalDate = LocalDate.now()) = when (tab) {
         "w" -> weekKey(d); "m" -> monthKey(d); else -> dayKey(d)
@@ -76,71 +95,65 @@ object Repo {
             "${a.monthValue}/${a.dayOfMonth} – ${b.monthValue}/${b.dayOfMonth}"
         }
         "m" -> "${d.year}년 ${d.monthValue}월"
-        "mshort" -> "${d.monthValue}월"
         else -> "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})"
     }
 
-    suspend fun load(tab: String): WidgetData {
+    suspend fun load(tab: String, space: String): WidgetData {
         val user = FirebaseAuth.getInstance().currentUser ?: return WidgetData(signedIn = false)
         val now = LocalDate.now()
+        val suffix = if (space == "work") " · 업무" else ""
         if (tab == "a") {
-            val names = mapOf("d" to "Day", "w" to "Week", "m" to "Month")
-            // 이번 주 Day(월~일) 중 적은 게 있는 날 + 오늘, 그리고 Week, Month
+            // 이번 주 Day(월~일)는 한 목록으로 합치고 항목마다 날짜 표시, 그리고 Week, Month
             val weekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            // 이번 주 Day는 한 목록으로 합치고 항목마다 날짜 표시
+            val days = (0L..6L).map { weekStart.plusDays(it) }
+            val raws = readKeys(user.uid, days.map { dayKey(it) } + listOf(weekKey(now), monthKey(now))).filter { it.space == space }
             val must = mutableListOf<Item>(); val want = mutableListOf<Item>()
-            for (d in (0L..6L).map { weekStart.plusDays(it) }) {
-                val k = dayKey(d); val snap = read(user.uid, k)
+            for (d in days) {
+                val k = dayKey(d)
                 val tag = if (d == now) "오늘" else "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})"
-                must += toItems(rawList(snap, "must")).map { it.copy(key = k, tag = tag) }
-                want += toItems(rawList(snap, "want")).map { it.copy(key = k, tag = tag) }
+                must += listFor(raws, k, "must", tag); want += listFor(raws, k, "want", tag)
             }
-            val dayGroups = listOf(Group("Day", "", Period("dweek", must.sortedBy { it.done }, want.sortedBy { it.done })))
-            val groups = dayGroups + listOf("w", "m").map { u ->
-                val k = keyFor(u, now); val snap = read(user.uid, k)
-                Group(names[u]!!, labelFor(u, now), Period(k, toItems(rawList(snap, "must")), toItems(rawList(snap, "want"))))
-            }
-            return WidgetData(signedIn = true, groups = groups, label = labelFor("d", now))
+            val groups = listOf(Group("Day", "", Period("dweek", must.sortedBy { it.done }, want.sortedBy { it.done }))) +
+                listOf("w" to "Week", "m" to "Month").map { (u, name) ->
+                    val k = keyFor(u, now)
+                    Group(name, labelFor(u, now), Period(k, listFor(raws, k, "must"), listFor(raws, k, "want")))
+                }
+            return WidgetData(signedIn = true, groups = groups, label = labelFor("d", now) + suffix)
         }
         val key = keyFor(tab, now)
-        val snap = read(user.uid, key)
+        val raws = readKeys(user.uid, listOf(key)).filter { it.space == space }
         return WidgetData(
             signedIn = true,
-            period = Period(key, toItems(rawList(snap, "must")), toItems(rawList(snap, "want"))),
-            label = labelFor(tab, now),
+            period = Period(key, listFor(raws, key, "must"), listFor(raws, key, "want")),
+            label = labelFor(tab, now) + suffix,
         )
     }
 
-    /** 새 할 일 추가 (웹앱과 같은 모양의 항목) */
-    suspend fun add(key: String, kind: String, text: String): Boolean {
+    private fun newId() = java.lang.Long.toString(System.currentTimeMillis(), 36) +
+        (1..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
+
+    /** 새 할 일 추가: 문서 하나만 새로 씀 → 다른 기기의 변경과 부딪히지 않음 */
+    suspend fun add(key: String, kind: String, text: String, space: String): Boolean {
         val user = FirebaseAuth.getInstance().currentUser ?: return false
-        val ref = periods(user.uid).document(key)
-        val snap = read(user.uid, key)
-        val id = java.lang.Long.toString(System.currentTimeMillis(), 36) + (1..5).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
-        val item = mapOf("id" to id, "t" to text.take(300), "done" to false, "fold" to false, "subs" to emptyList<Any>())
-        val list = rawList(snap, kind) + item
-        val write = ref.set(mapOf(kind to list, "updated" to FieldValue.serverTimestamp()), SetOptions.merge())
+        val last = readKeys(user.uid, listOf(key)).filter { it.kind == kind && it.space == space }.maxOfOrNull { it.order } ?: -1.0
+        val write = items(user.uid).document(newId()).set(mapOf(
+            "space" to space, "key" to key, "kind" to kind, "order" to (last + 1),
+            "t" to text.take(300), "done" to false, "fold" to false, "subs" to emptyList<Any>(), "time" to null,
+            "created" to System.currentTimeMillis(), "updated" to FieldValue.serverTimestamp(),
+        ))
         withTimeoutOrNull(3000) { try { write.await() } catch (e: Exception) { } } // 오프라인이면 기기에 먼저 저장
         return true
     }
 
-    /** 체크 토글: 웹앱과 같은 규칙 (상위 완료 → 하위도 모두 완료) */
-    suspend fun toggle(key: String, kind: String, id: String) {
+    /** 체크 토글: 그 할 일의 done·subs 칸만 바꿈 (상위 완료 → 하위도 모두 완료) */
+    suspend fun toggle(id: String) {
         val user = FirebaseAuth.getInstance().currentUser ?: return
-        val ref = periods(user.uid).document(key)
-        val snap = read(user.uid, key) ?: return
-        val list = rawList(snap, kind).map { m ->
-            if (m["id"]?.toString() != id) return@map m
-            val done = m["done"] != true
-            val subs = (m["subs"] as? List<*>)?.mapNotNull { it as? Map<*, *> } ?: emptyList()
-            val newSubs = if (done) subs.map { s -> s.toMutableMap().apply { put("done", true) } } else subs
-            m.toMutableMap().apply { put("done", done); put("subs", newSubs) }
-        }
-        val write = ref.set(
-            mapOf(kind to list, "updated" to FieldValue.serverTimestamp()),
-            SetOptions.merge(),
+        val r = readItem(user.uid, id) ?: return
+        val done = !r.done
+        val subs = if (done) r.subs.map { s -> s.toMutableMap().apply { put("done", true) } } else r.subs
+        val write = items(user.uid).document(id).set(
+            mapOf("done" to done, "subs" to subs, "updated" to FieldValue.serverTimestamp()), SetOptions.merge(),
         )
-        // 오프라인이면 기기에 먼저 저장되고 연결되면 자동으로 올라감 → 오래 기다리지 않음
         withTimeoutOrNull(3000) { try { write.await() } catch (e: Exception) { } }
     }
 }

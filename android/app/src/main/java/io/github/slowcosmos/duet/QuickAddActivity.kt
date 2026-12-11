@@ -33,7 +33,7 @@ class QuickAddActivity : Activity() {
         fun px(v: Int) = (v * dp).toInt()
 
         val title = TextView(this).apply {
-            text = "오늘 · 해야 할 일 추가"
+            text = "오늘 · 해야 할 일 추가" + if (Settings.space(this@QuickAddActivity) == "work") " (업무)" else ""
             textSize = 17f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#17181C"))
         }
         val input = EditText(this).apply {
@@ -59,7 +59,7 @@ class QuickAddActivity : Activity() {
             if (t.isEmpty() || busy) return
             busy = true; add.isEnabled = false
             CoroutineScope(Dispatchers.Main).launch {
-                withContext(Dispatchers.IO) { Repo.add(Repo.dayKey(), "must", t) }
+                withContext(Dispatchers.IO) { Repo.add(Repo.dayKey(), "must", t, Settings.space(this@QuickAddActivity)) }
                 try { refreshAllWidgets(this@QuickAddActivity) } catch (e: Exception) { }
                 Toast.makeText(this@QuickAddActivity, "오늘 해야 할 일에 추가했어요", Toast.LENGTH_SHORT).show()
                 finish()

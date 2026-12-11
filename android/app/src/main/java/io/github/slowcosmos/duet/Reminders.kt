@@ -84,27 +84,22 @@ object Reminders {
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
             val today = LocalDate.now()
-            for (i in 0..DAYS_AHEAD) {
-                val day = today.plusDays(i)
+            val days = (0..DAYS_AHEAD).map { today.plusDays(it) }
+            val raws = Repo.readKeys(user.uid, days.map { Repo.dayKey(it) }) // 개인·업무 모두
+            for (day in days) {
                 val key = Repo.dayKey(day)
-                val snap = Repo.read(user.uid, key) ?: continue
                 val timed = mutableListOf<Triple<LocalTime, String, String>>() // 시간, 내용, 섹션
-                for (kind in listOf("must", "want")) {
-                    for (m in Repo.rawList(snap, kind)) {
-                        if (m["done"] == true) continue
-                        val t = m["t"] as? String ?: continue
-                        val id = m["id"]?.toString() ?: continue
-                        val time = (m["time"] as? String)?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: continue
-                        timed += Triple(time, t, kind)
-                        val at = LocalDateTime.of(day, time).minusMinutes(BEFORE_MIN).atZone(zone).toInstant().toEpochMilli()
-                        if (at > now) {
-                            wanted += Alarm(
-                                "$key|$kind|$id|pre", at,
-                                "5분 뒤 · $t",
-                                "${time} · ${if (kind == "must") "해야 할 일" else "하고 싶은 일"}",
-                                key, kind, id,
-                            )
-                        }
+                for (r in raws.filter { it.key == key && !it.done }) {
+                    val time = r.time?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: continue
+                    timed += Triple(time, r.t, r.kind)
+                    val at = LocalDateTime.of(day, time).minusMinutes(BEFORE_MIN).atZone(zone).toInstant().toEpochMilli()
+                    if (at > now) {
+                        wanted += Alarm(
+                            "$key|${r.kind}|${r.id}|pre", at,
+                            "5분 뒤 · ${r.t}",
+                            "${time} · ${if (r.kind == "must") "해야 할 일" else "하고 싶은 일"}${if (r.space == "work") " · 업무" else ""}",
+                            key, r.kind, r.id,
+                        )
                     }
                 }
                 if (timed.isNotEmpty()) {
@@ -221,14 +216,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 var skip = false
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
                 if (uid != null && itemId.isNotEmpty()) {
-                    val snap = withTimeoutOrNull(4000) {
-                        try {
-                            FirebaseFirestore.getInstance().collection("users").document(uid)
-                                .collection("periods").document(key).get(Source.CACHE).await()
-                        } catch (e: Exception) { null }
-                    }
-                    val item = Repo.rawList(snap, kind).firstOrNull { it["id"]?.toString() == itemId }
-                    if (snap != null && (item == null || item["done"] == true)) skip = true
+                    // 그 사이 완료했거나 지웠으면 건너뜀 (기기에 저장된 값으로 빠르게 확인)
+                    val item = withTimeoutOrNull(4000) { Repo.readItem(uid, itemId, cacheOnly = true) }
+                    if (item != null && item.done) skip = true
                 }
                 if (!skip) Reminders.show(context, id, title, text)
             } finally {

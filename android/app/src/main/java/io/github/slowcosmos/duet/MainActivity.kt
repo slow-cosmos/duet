@@ -140,6 +140,22 @@ class MainActivity : ComponentActivity() {
             setTextColor(Color.parseColor("#1C1C1F"))
         })
         addView(TextView(this@MainActivity).apply {
+            text = "위젯에 보여줄 목록 (빠른 추가도 여기로 들어가요)"
+            textSize = 13f
+            setTextColor(Color.parseColor("#6B6D75"))
+            setPadding(0, (6 * dp).toInt(), 0, 0)
+        })
+        addView(android.widget.RadioGroup(this@MainActivity).apply {
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            val cur = Settings.space(this@MainActivity)
+            listOf("personal" to "개인", "work" to "업무").forEach { (v, label) ->
+                addView(android.widget.RadioButton(this@MainActivity).apply {
+                    id = android.view.View.generateViewId(); text = label; textSize = 15f; isChecked = v == cur
+                    setOnCheckedChangeListener { _, on -> if (on) { Settings.setSpace(this@MainActivity, v); updateWidgets() } }
+                })
+            }
+        })
+        addView(TextView(this@MainActivity).apply {
             text = "위젯 위쪽 탭에 보여줄 보기"
             textSize = 13f
             setTextColor(Color.parseColor("#6B6D75"))

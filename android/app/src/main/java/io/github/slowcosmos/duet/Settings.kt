@@ -19,6 +19,10 @@ object Settings {
 
     fun setView(c: Context, v: String, on: Boolean) = p(c).edit().putBoolean("view_$v", on).apply()
 
+    /** 위젯에 보여줄 탭: 개인(personal) / 업무(work) */
+    fun space(c: Context) = if (p(c).getString("space", "personal") == "work") "work" else "personal"
+    fun setSpace(c: Context, v: String) = p(c).edit().putString("space", v).apply()
+
     /** 눌러야 보이게 가리기 */
     fun hide(c: Context) = p(c).getBoolean("hide", false)
     fun setHide(c: Context, on: Boolean) = p(c).edit().putBoolean("hide", on).apply()

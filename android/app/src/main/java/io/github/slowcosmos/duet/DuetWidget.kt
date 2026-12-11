@@ -129,7 +129,7 @@ suspend fun loadInto(c: Context, id: GlanceId) {
     val views = Settings.views(c)
     val tab = prefs[TabKey]?.takeIf { it in views } ?: views.first()
     val data = withTimeoutOrNull(15_000) {
-        try { Repo.load(tab) } catch (e: Exception) { WidgetData(signedIn = true, error = "불러오지 못했어요 · 눌러서 다시") }
+        try { Repo.load(tab, Settings.space(c)) } catch (e: Exception) { WidgetData(signedIn = true, error = "불러오지 못했어요 · 눌러서 다시") }
     } ?: WidgetData(signedIn = true, error = "연결이 느려요 · 눌러서 다시")
     updateAppWidgetState(c, id) { it[DataKey] = data.toJson() }
 }
@@ -166,7 +166,7 @@ class ToggleAction : ActionCallback {
         val key = parameters[KeyP] ?: return
         val kind = parameters[KindP] ?: return
         val id = parameters[IdP] ?: return
-        Repo.toggle(key, kind, id)
+        Repo.toggle(id)
         refreshAllWidgets(context)
     }
 }
