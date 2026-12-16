@@ -148,7 +148,7 @@ object Repo {
     /** 체크 토글: 그 할 일의 done·subs 칸만 바꿈 (상위 완료 → 하위도 모두 완료) */
     suspend fun toggle(id: String) {
         val user = FirebaseAuth.getInstance().currentUser ?: return
-        val r = readItem(user.uid, id) ?: return
+        val r = readItem(user.uid, id, cacheOnly = true) ?: readItem(user.uid, id) ?: return // 기기에 있는 값 먼저 → 빠르게
         val done = !r.done
         val subs = if (done) r.subs.map { s -> s.toMutableMap().apply { put("done", true) } } else r.subs
         val write = items(user.uid).document(id).set(

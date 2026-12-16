@@ -131,7 +131,7 @@ suspend fun loadInto(c: Context, id: GlanceId) {
     val data = withTimeoutOrNull(15_000) {
         try { Repo.load(tab, Settings.space(c)) } catch (e: Exception) { WidgetData(signedIn = true, error = "불러오지 못했어요 · 눌러서 다시") }
     } ?: WidgetData(signedIn = true, error = "연결이 느려요 · 눌러서 다시")
-    updateAppWidgetState(c, id) { it[DataKey] = data.toJson() }
+    updateAppWidgetState(c, id) { it[DataKey] = data.toJson(); it[SpaceKey] = Settings.space(c) }
 }
 
 suspend fun reloadWidget(c: Context, id: GlanceId) {
@@ -152,7 +152,7 @@ class DuetWidget : GlanceAppWidget() {
             val tab = prefs[TabKey]?.takeIf { it in views } ?: views.first()
             val hideOn = Settings.hide(ctx)
             val hidden = hideOn && (prefs[RevealKey] ?: 0L) < System.currentTimeMillis()
-            Content(views, tab, hidden, hideOn, parse(prefs[DataKey]), Settings.space(ctx))
+            Content(views, tab, hidden, hideOn, parse(prefs[DataKey]), prefs[SpaceKey] ?: Settings.space(ctx))
         }
     }
 }
@@ -166,15 +166,31 @@ class ToggleAction : ActionCallback {
         val key = parameters[KeyP] ?: return
         val kind = parameters[KindP] ?: return
         val id = parameters[IdP] ?: return
+        // 먼저 위젯 화면에서 바로 체크 표시 → 저장 → 서버 값으로 다시 맞춤
+        val ids = GlanceAppWidgetManager(context).getGlanceIds(DuetWidget::class.java)
+        for (gid in ids) {
+            updateAppWidgetState(context, gid) { st -> parse(st[DataKey])?.let { st[DataKey] = flip(it, id).toJson() } }
+            DuetWidget().update(context, gid)
+        }
         Repo.toggle(id)
         refreshAllWidgets(context)
     }
 }
 
+private fun flip(d: WidgetData, id: String): WidgetData {
+    fun f(l: List<Item>) = l.map { if (it.id == id) it.copy(done = !it.done, subDone = if (!it.done) it.subTotal else it.subDone) else it }
+    fun p(x: Period?) = x?.let { Period(it.key, f(it.must), f(it.want)) }
+    return d.copy(period = p(d.period), groups = d.groups.map { it.copy(period = p(it.period)!!) })
+}
+
 /** 위젯 제목 옆 개인/업무 버튼: 누를 때마다 바뀜 (빠른 추가도 이쪽으로) */
 class SpaceAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        Settings.setSpace(context, if (Settings.space(context) == "work") "personal" else "work")
+        val next = if (Settings.space(context) == "work") "personal" else "work"
+        Settings.setSpace(context, next)
+        // 버튼은 바로 바꾸고, 목록은 이어서 불러옴
+        val ids = GlanceAppWidgetManager(context).getGlanceIds(DuetWidget::class.java)
+        for (gid in ids) { updateAppWidgetState(context, gid) { it[SpaceKey] = next; it.remove(DataKey) }; DuetWidget().update(context, gid) }
         refreshAllWidgets(context)
     }
 }

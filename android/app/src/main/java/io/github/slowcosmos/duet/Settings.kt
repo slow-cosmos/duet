@@ -33,6 +33,7 @@ val TabKey = stringPreferencesKey("tab")
 val RevealKey = longPreferencesKey("revealUntil")
 val VerKey = longPreferencesKey("ver")
 val DataKey = stringPreferencesKey("data")
+val SpaceKey = stringPreferencesKey("space")
 
 /** 모든 위젯을 다시 불러오기 (설정 변경, 로그인, 체크 후) */
 suspend fun refreshAllWidgets(c: Context) {
