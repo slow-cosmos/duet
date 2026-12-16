@@ -239,7 +239,7 @@ $('board').addEventListener('touchend', e => {
 
 function addMain(f) {
   const inp = f.querySelector('input'), t = inp.value.trim(); if (!t) return;
-  const k = keyOf(view, cur), d = get(k); d[f.dataset.k] = [...d[f.dataset.k], { id: uid(), t, done: false, fold: false, subs: [] }]; cache[k] = d;
+  const k = keyOf(view, cur), d = get(k); d[f.dataset.k] = [{ id: uid(), t, done: false, fold: false, subs: [] }, ...d[f.dataset.k]]; cache[k] = d; // 새로 추가한 할 일은 맨 위로
   inp.value = ''; inp.blur(); save(k); // 추가하면 키보드 닫기 → 섹션 원래대로
 }
 // 안드로이드는 '완료' 키나 폼 제출 때 키보드를 닫아버림 → 엔터를 직접 처리하고, 추가 버튼은 입력칸 포커스를 뺏지 않게 함
@@ -1122,7 +1122,7 @@ function deskInfo() {
   return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 45'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 46'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };

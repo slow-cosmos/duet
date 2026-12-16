@@ -135,9 +135,9 @@ object Repo {
     /** 새 할 일 추가: 문서 하나만 새로 씀 → 다른 기기의 변경과 부딪히지 않음 */
     suspend fun add(key: String, kind: String, text: String, space: String): Boolean {
         val user = FirebaseAuth.getInstance().currentUser ?: return false
-        val last = readKeys(user.uid, listOf(key)).filter { it.kind == kind && it.space == space }.maxOfOrNull { it.order } ?: -1.0
+        val first = readKeys(user.uid, listOf(key)).filter { it.kind == kind && it.space == space }.minOfOrNull { it.order } ?: 1.0 // 새 할 일은 맨 위로
         val write = items(user.uid).document(newId()).set(mapOf(
-            "space" to space, "key" to key, "kind" to kind, "order" to (last + 1),
+            "space" to space, "key" to key, "kind" to kind, "order" to (first - 1),
             "t" to text.take(300), "done" to false, "fold" to false, "subs" to emptyList<Any>(), "time" to null,
             "created" to System.currentTimeMillis(), "updated" to FieldValue.serverTimestamp(),
         ))
