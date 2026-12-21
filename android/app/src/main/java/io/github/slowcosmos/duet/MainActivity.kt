@@ -155,30 +155,6 @@ class MainActivity : ComponentActivity() {
                 })
             }
         })
-        addView(TextView(this@MainActivity).apply {
-            text = "위젯 위쪽 탭에 보여줄 보기"
-            textSize = 13f
-            setTextColor(Color.parseColor("#6B6D75"))
-            setPadding(0, (6 * dp).toInt(), 0, 0)
-        })
-        val row = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-        val current = Settings.views(this@MainActivity)
-        Settings.ALL.forEach { v ->
-            row.addView(CheckBox(this@MainActivity).apply {
-                text = Settings.NAMES[v]
-                textSize = 15f
-                isChecked = v in current
-                setOnCheckedChangeListener { b, on ->
-                    Settings.setView(this@MainActivity, v, on)
-                    if (!on && Settings.ALL.none { Settings.isOn(this@MainActivity, it) }) {
-                        // 하나는 남겨둠
-                        Settings.setView(this@MainActivity, v, true); b.isChecked = true
-                    }
-                    updateWidgets()
-                }
-            })
-        }
-        addView(row)
         addView(Switch(this@MainActivity).apply {
             text = "눌러야 보이게 가리기 (1분 뒤 다시 가려짐)"
             textSize = 15f

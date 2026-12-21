@@ -15,7 +15,7 @@ object Settings {
 
     /** 위젯 위쪽 탭에 보여줄 보기 (기본: Day, Week) */
     fun isOn(c: Context, v: String) = p(c).getBoolean("view_$v", true)
-    fun views(c: Context): List<String> = ALL.filter { isOn(c, it) }.ifEmpty { listOf("a") }
+    fun views(c: Context): List<String> = listOf("a") // 위젯은 All만 (일·주·월 탭 없음)
 
     fun setView(c: Context, v: String, on: Boolean) = p(c).edit().putBoolean("view_$v", on).apply()
 
