@@ -60,8 +60,11 @@ const UNITS = ['d', 'w', 'm'], UNAME = { d: 'Day', w: 'Week', m: 'Month' };
 // 지금 화면에 보이는 묶음들: All이면 이번 주 Day 7개 + Week + Month
 function viewGroups() {
   if (view !== 'a') return [{ v: view, k: keyOf(view, cur), date: cur }];
-  const days = Array.from({ length: 7 }, (_, i) => { const d = monday(cur); d.setDate(d.getDate() + i); return d; });
-  return [...days.map(d => ({ v: 'd', k: 'd-' + ymd(d), date: d })), { v: 'w', k: keyOf('w', cur), date: cur }, { v: 'm', k: keyOf('m', cur), date: cur }];
+  // All: 날짜·연도 상관없이 할 일이 있는 모든 Day·Week·Month (날짜 순)
+  const now = new Date(), keys = new Set(Object.keys(cache).filter(k => /^[dwm]-\d{4}-\d\d/.test(k) && ((cache[k].must || []).length || (cache[k].want || []).length)));
+  [keyOf('d', now), keyOf('w', now), keyOf('m', now)].forEach(k => keys.add(k));
+  const date = k => k[0] === 'm' ? new Date(+k.slice(2, 6), +k.slice(7, 9) - 1, 1) : parseYmd(k.slice(2));
+  return [...keys].sort().sort((a, b) => 'dwm'.indexOf(a[0]) - 'dwm'.indexOf(b[0])).map(k => ({ v: k[0], k, date: date(k) }));
 }
 const curKeys = () => viewGroups().map(g => g.k);
 const cleanSubs = l => Array.isArray(l) ? l.filter(x => x && typeof x.t === 'string').map(x => ({ id: String(x.id || uid()), t: x.t.slice(0, 300), done: !!x.done })) : [];
@@ -118,7 +121,7 @@ function itemHTML(x, kind, key, tag) {
   let h = `<li class="it ${x.done ? 'on' : ''} ${picked ? 'picked' : ''}" data-id="${esc(x.id)}" data-kind="${kind}" data-key="${key}"><div class="ln">
     ${selMode ? `<button class="ck" data-a="pick" aria-label="선택"><span class="pk">${picked ? CK : ''}</span></button>`
       : `<button class="ck" data-a="toggle" aria-label="완료 표시"><i>${x.done ? CK : ''}</i></button>`}
-    <button class="tx" data-a="more">${esc(x.t)}${x.time ? `<span class="tm">⏰ ${x.time}</span>` : ''}${tag ? `<span class="dt ${tag === '오늘' ? 'now' : ''}">${tag}</span>` : ''}</button>
+    <button class="tx" data-a="more">${esc(x.t)}${x.time ? `<span class="tm">⏰ ${x.time}</span>` : ''}${tag ? `<span class="dt ${NOW_TAGS.includes(tag) ? 'now' : ''}">${tag}</span>` : ''}</button>
     ${hasSubs ? `<button class="fold" data-a="fold" aria-expanded="${open}" aria-label="하위 할 일 ${open ? '접기' : '펼치기'}">${ss.d}/${ss.n}${chev}</button>` : ''}
     </div>`;
   if ((hasSubs && open) || addingSub === x.id) {
@@ -134,6 +137,15 @@ function itemHTML(x, kind, key, tag) {
 }
 
 const typingSub = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('.subform input')); };
+// All 보기 날짜 표시: 오늘 / 이번 주 / 이번 달은 진하게, 다른 해면 연도도
+const NOW_TAGS = ['오늘', '이번 주', '이번 달'];
+function allTag(g) {
+  const now = new Date(), d = g.date, yr = d.getFullYear() !== now.getFullYear() ? "'" + String(d.getFullYear()).slice(2) + ' ' : '';
+  if (g.k === keyOf(g.v, now)) return NOW_TAGS['dwm'.indexOf(g.v)];
+  if (g.v === 'd') return yr + (d.getMonth() + 1) + '/' + d.getDate() + ' (' + DAY[d.getDay()] + ')';
+  if (g.v === 'w') { const b = new Date(d); b.setDate(d.getDate() + 6); return yr + (d.getMonth() + 1) + '/' + d.getDate() + '–' + (b.getMonth() === d.getMonth() ? b.getDate() : (b.getMonth() + 1) + '/' + b.getDate()); }
+  return yr + (d.getMonth() + 1) + '월';
+}
 function render() {
   const typing = typingSub() || !!drag;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
@@ -143,12 +155,9 @@ function render() {
     const list = groups.flatMap(g => get(g.k)[kind]), s = stats(list);
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 일 <b>${s.left}</b>` : '';
     const clr = document.querySelector(`[data-clear=${kind}]`); clr.hidden = !s.d || selMode; clr.textContent = `완료 ${s.d}개 삭제`;
-    // All: 이번 주 Day는 한 목록으로 합치고 항목마다 날짜만 표시
-    const dayGs = view === 'a' ? groups.filter(g => g.v === 'd') : [];
+    // All: Day·Week·Month 각각 한 목록으로 합치고, 항목마다 날짜만 표시
     const blocks = view === 'a'
-      ? [{ v: 'd', k: 'dweek', rows: dayGs.flatMap((g, di) => get(g.k)[kind].map(x => ({ x, k: g.k, di, tag: g.k === todayK ? '오늘' : (g.date.getMonth() + 1) + '/' + g.date.getDate() + ' (' + DAY[g.date.getDay()] + ')' }))),
-          label: '' },
-        ...groups.filter(g => g.v !== 'd').map(g => ({ v: g.v, k: g.k, rows: get(g.k)[kind].map(x => ({ x, k: g.k })), label: label(g.v, g.date) }))]
+      ? ['d', 'w', 'm'].map(v => ({ v, k: v + 'all', label: '', rows: groups.filter(g => g.v === v).flatMap((g, di) => get(g.k)[kind].map(x => ({ x, k: g.k, di, tag: allTag(g) }))) }))
       : groups.map(g => ({ v: g.v, k: g.k, rows: get(g.k)[kind].map(x => ({ x, k: g.k })) }));
     const body = blocks.map(b => {
       const rows = [...b.rows].sort((p, q) => (p.x.done - q.x.done) || ((p.di || 0) - (q.di || 0))); if (!rows.length) return '';
@@ -380,7 +389,9 @@ function moveDrag(x, y) {
     const prevs = items.filter(c => !before || c.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING);
     const above = prevs.reverse().find(c => c.classList.contains('grp') || c.classList.contains('it'));
     key = above ? above.dataset.key : 'dweek';
-    if (key === 'dweek' || key.startsWith('d-')) key = drag.key.startsWith('d-') ? drag.key : keyOf('d', cur);
+    // 같은 종류(Day/Week/Month) 안에서 옮기면 날짜는 그대로, 다른 종류로 옮기면 오늘·이번 주·이번 달로
+    const t = key === 'dweek' ? 'd' : key[0];
+    if (/^[dwm]all$/.test(key) || key === 'dweek' || drag.key[0] === t) key = drag.key[0] === t ? drag.key : keyOf(t, new Date());
   } else key = keyOf(view, cur);
   if (before) { if (drag.ph.nextSibling !== before) before.before(drag.ph); }
   else if (ul.lastChild !== drag.ph) ul.appendChild(drag.ph);
@@ -1052,6 +1063,12 @@ function richBeforeInput(e) {
     }
     if (block.nodeName === 'LI' && isEmpty(block)) { const p = morph(block, 'p'); caretTo(p); richChanged(); return; } // 빈 항목 → 목록 끝
     if (block.nodeName === 'BLOCKQUOTE' && isEmpty(block)) { const p = morph(block, 'p'); caretTo(p); richChanged(); return; }
+    // 줄 맨 앞에서 Enter → 위에 빈 줄 추가 (제목·목록 모양은 그대로)
+    if (textBefore(block, r) === '' && !isEmpty(block)) {
+      const nb = block.nodeName === 'LI' ? document.createElement('li') : document.createElement('p');
+      if (block.nodeName === 'LI' && block.classList.contains('tk')) { nb.className = 'tk'; nb.dataset.c = '0'; }
+      nb.innerHTML = '<br>'; block.before(nb); caretTo(block); richChanged(); return;
+    }
     const x = document.createRange(); x.setStart(r.startContainer, r.startOffset); x.setEnd(block, block.childNodes.length);
     const frag = x.extractContents();
     let nb;
@@ -1063,10 +1080,48 @@ function richBeforeInput(e) {
     block.after(nb); caretTo(nb); richChanged(); return;
   }
   if (t === 'deleteContentBackward' && r.collapsed && block.nodeName !== 'P' && block.nodeName !== 'DIV' && textBefore(block, r) === '') {
-    // 줄 맨 앞에서 지우기 → 먼저 보통 글로
-    e.preventDefault(); const p = morph(block, 'p'); caretTo(p); richChanged(); return;
+    // 줄 맨 앞에서 지우기: 빈 줄이면 보통 글로. 글자가 있으면 아무것도 안 함
+    // (폰 키보드가 단어를 고치며 지우기를 여러 번 보낼 때 제목·목록이 풀리거나 윗줄과 합쳐지지 않게)
+    e.preventDefault();
+    if (isEmpty(block)) { const p = morph(block, 'p'); caretTo(p); richChanged(); }
+    return;
   }
 }
+// 버튼으로 바꾸기: 제목·소제목·글머리 목록·번호 목록·체크 (같은 버튼을 다시 누르면 보통 글)
+function blockKind(b) { return b.nodeName === 'LI' ? listKind(b) : b.nodeName.toLowerCase(); }
+function caretOffset(block, r) { return textBefore(block, r).length; }
+function setCaret(el, n) {
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let t, last = null;
+  while ((t = w.nextNode())) { const len = t.data.replace(ZW, '').length; last = t; if (n <= len) { const c = document.createRange(); c.setStart(t, Math.min(n, t.data.length)); c.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(c); return; } n -= len; }
+  caretTo(el, true);
+}
+function selBlocks(r) {
+  const ed = ED(), out = [];
+  ed.childNodes.forEach(n => { if (n.nodeType !== 1) return; (isList(n) ? [...n.children] : [n]).forEach(b => { if (b.nodeName !== 'HR' && r.intersectsNode(b)) out.push(b); }); });
+  return out;
+}
+function applyFormat(f) {
+  const ed = ED(); let r = curRange();
+  if (!r || !ed.contains(r.startContainer)) { ed.focus(); const l = ed.lastElementChild; caretTo(isList(l) ? l.lastElementChild : l, true); r = curRange(); }
+  const first = blockOf(r.startContainer); if (!first) return;
+  const off = caretOffset(first, r);
+  let blocks = r.collapsed ? [first] : selBlocks(r); if (!blocks.length) blocks = [first];
+  const to = blocks.every(b => blockKind(b) === f) ? 'p' : f;
+  let firstNew = null;
+  blocks.forEach(b => { const el = blockKind(b) === to ? b : morph(b, to); if (!firstNew) firstNew = el; });
+  ed.focus(); setCaret(firstNew, off);
+  richChanged(); toolState();
+}
+function toolState() {
+  const r = curRange(), b = r && ED().contains(r.startContainer) ? blockOf(r.startContainer) : null, k = b ? blockKind(b) : '';
+  document.querySelectorAll('#mtools button').forEach(x => x.setAttribute('aria-pressed', x.dataset.f === k));
+}
+document.querySelectorAll('#mtools button').forEach(b => {
+  b.addEventListener('pointerdown', e => e.preventDefault()); // 키보드·커서 유지
+  b.addEventListener('click', () => applyFormat(b.dataset.f));
+});
+document.addEventListener('selectionchange', () => { if (memoOpen()) toolState(); });
+
 function richNormalize() {
   const ed = ED();
   [...ed.childNodes].forEach(n => {
@@ -1122,7 +1177,7 @@ function deskInfo() {
   return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 46'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 47'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };

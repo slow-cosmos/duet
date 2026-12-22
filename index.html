@@ -60,6 +60,12 @@ h1{font-size:20px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.3px}
 .md blockquote{margin:0 0 10px;padding:2px 12px;border-left:3px solid var(--line);color:var(--mute)}
 .md hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .md a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.mtools{display:flex;align-items:center;gap:4px;padding:6px 10px;border-bottom:1px solid var(--line);flex:none;overflow-x:auto;scrollbar-width:none}
+.mtools::-webkit-scrollbar{display:none}
+.mtools button{flex:none;display:flex;align-items:center;gap:4px;height:32px;padding:0 10px;border-radius:9px;font-size:13px;color:var(--ink);background:transparent}
+.mtools button svg{width:16px;height:16px}
+.mtools button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.mtools .msep{width:1px;height:18px;background:var(--line);margin:0 2px;flex:none}
 .medit{outline:none;position:relative;white-space:pre-wrap}
 .medit[data-empty]::before{content:attr(data-ph);position:absolute;left:16px;top:12px;color:var(--mute);opacity:.8;pointer-events:none;white-space:pre}
 .medit>*{margin-top:0}.medit p{margin:0;min-height:1.65em}.medit h1,.medit h2,.medit h3{margin:12px 0 4px}.medit>h1:first-child,.medit>h2:first-child,.medit>h3:first-child{margin-top:0}
@@ -288,6 +294,9 @@ ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 
 <div id="memo" hidden role="dialog" aria-label="메모">
   <div class="mbar" id="mbar"><b>메모</b><div class="space" id="mspace" role="group" aria-label="개인 업무 메모"><button data-sp="personal" aria-pressed="true">개인</button><button data-sp="work" aria-pressed="false">업무</button></div><span class="mstat" id="mstat"></span><button class="ib tb" id="mclose" aria-label="메모 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="mtools" id="mtools" role="toolbar" aria-label="줄 모양">
+    <button data-f="h1" aria-pressed="false" title="제목"><b>제목</b></button><button data-f="h2" aria-pressed="false" title="소제목">소제목</button><span class="msep"></span><button data-f="ul" aria-pressed="false" title="글머리 목록"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="7" r="1.7"/><circle cx="5" cy="12" r="1.7"/><circle cx="5" cy="17" r="1.7"/><rect x="9" y="6" width="11" height="2" rx="1"/><rect x="9" y="11" width="11" height="2" rx="1"/><rect x="9" y="16" width="11" height="2" rx="1"/></svg>목록</button><button data-f="ol" aria-pressed="false" title="번호 목록"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><text x="2.5" y="9.5" font-size="7" font-weight="700" font-family="sans-serif">1</text><text x="2.5" y="18.5" font-size="7" font-weight="700" font-family="sans-serif">2</text><rect x="9" y="6" width="11" height="2" rx="1"/><rect x="9" y="15" width="11" height="2" rx="1"/></svg>번호</button><button data-f="tl" aria-pressed="false" title="체크 목록"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.5l3 3 5-6"/></svg>체크</button>
+  </div>
   <textarea id="mtext" hidden spellcheck="false" placeholder="메모를 적어 보세요&#10;&#10;# 제목   **굵게**   *기울임*   `코드`&#10;- 목록   1. 번호 목록   &gt; 인용&#10;- [ ] 체크 목록   [링크](https://…)&#10;&#10;오른쪽 위 '보기'를 누르면 꾸며진 모양으로 보여요."></textarea>
   <div class="md medit" id="medit" contenteditable="true" spellcheck="false" data-ph="적어 보세요  ·  # 제목   - 목록   [] 체크   **굵게**"></div>
 </div>

@@ -70,6 +70,25 @@ object Repo {
         return snap?.documents?.mapNotNull { toRaw(it) } ?: emptyList()
     }
 
+    /** 모든 할 일 (All 보기용) */
+    suspend fun readAll(uid: String): List<Raw> {
+        val q = items(uid)
+        val snap = withTimeoutOrNull(8000) { try { q.get().await() } catch (e: Exception) { null } }
+            ?: try { q.get(Source.CACHE).await() } catch (e: Exception) { null }
+        return snap?.documents?.mapNotNull { toRaw(it) } ?: emptyList()
+    }
+
+    /** All 보기 날짜 표시: 오늘/이번 주/이번 달, 다른 해면 연도도 */
+    fun allTag(k: String, now: LocalDate = LocalDate.now()): String = try {
+        when (k[0]) {
+            'd' -> { val d = LocalDate.parse(k.substring(2)); if (d == now) "오늘" else yr(d.year, now) + "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})" }
+            'w' -> { val a = LocalDate.parse(k.substring(2)); val b = a.plusDays(6)
+                if (k == weekKey(now)) "이번 주" else yr(a.year, now) + "${a.monthValue}/${a.dayOfMonth}–" + (if (b.monthValue == a.monthValue) "${b.dayOfMonth}" else "${b.monthValue}/${b.dayOfMonth}") }
+            else -> { val y = k.substring(2, 6).toInt(); val m = k.substring(7, 9).toInt(); if (k == monthKey(now)) "이번 달" else yr(y, now) + "${m}월" }
+        }
+    } catch (e: Exception) { "" }
+    private fun yr(y: Int, now: LocalDate) = if (y != now.year) "'" + (y % 100).toString().padStart(2, '0') + " " else ""
+
     suspend fun readItem(uid: String, id: String, cacheOnly: Boolean = false): Raw? {
         val ref = items(uid).document(id)
         val snap = if (cacheOnly) null else withTimeoutOrNull(6000) { try { ref.get().await() } catch (e: Exception) { null } }
@@ -103,21 +122,17 @@ object Repo {
         val now = LocalDate.now()
         val suffix = ""
         if (tab == "a") {
-            // 이번 주 Day(월~일)는 한 목록으로 합치고 항목마다 날짜 표시, 그리고 Week, Month
-            val weekStart = now.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            val days = (0L..6L).map { weekStart.plusDays(it) }
-            val raws = readKeys(user.uid, days.map { dayKey(it) } + listOf(weekKey(now), monthKey(now))).filter { it.space == space }
-            val must = mutableListOf<Item>(); val want = mutableListOf<Item>()
-            for (d in days) {
-                val k = dayKey(d)
-                val tag = if (d == now) "오늘" else "${d.monthValue}/${d.dayOfMonth} (${DAYS[d.dayOfWeek.value - 1]})"
-                must += listFor(raws, k, "must", tag); want += listFor(raws, k, "want", tag)
+            // 날짜·연도 상관없이 전부: Day·Week·Month 각각 한 목록, 항목마다 날짜 표시
+            val raws = readAll(user.uid).filter { it.space == space }
+            fun kind(k: String) = k.firstOrNull() ?: ' '
+            val keys = (raws.map { it.key } + listOf(dayKey(now), weekKey(now), monthKey(now)))
+                .filter { Regex("^[dwm]-\\d{4}-\\d\\d").containsMatchIn(it) }.distinct().sorted()
+            val groups = listOf('d' to "Day", 'w' to "Week", 'm' to "Month").map { (c, name) ->
+                val ks = keys.filter { kind(it) == c }
+                val must = mutableListOf<Item>(); val want = mutableListOf<Item>()
+                for (k in ks) { val tag = allTag(k, now); must += listFor(raws, k, "must", tag); want += listFor(raws, k, "want", tag) }
+                Group(name, "", Period(c + "all", must.sortedBy { it.done }, want.sortedBy { it.done }))
             }
-            val groups = listOf(Group("Day", "", Period("dweek", must.sortedBy { it.done }, want.sortedBy { it.done }))) +
-                listOf("w" to "Week", "m" to "Month").map { (u, name) ->
-                    val k = keyFor(u, now)
-                    Group(name, labelFor(u, now), Period(k, listFor(raws, k, "must"), listFor(raws, k, "want")))
-                }
             return WidgetData(signedIn = true, groups = groups, label = labelFor("d", now) + suffix)
         }
         val key = keyFor(tab, now)

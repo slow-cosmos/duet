@@ -462,8 +462,8 @@ private fun ItemRow(key: String, kind: String, item: Item, color: ColorProvider)
             if (item.tag.isNotEmpty()) {
                 Text(
                     item.tag,
-                    style = TextStyle(color = if (item.tag == "오늘") Bg else Mute, fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    modifier = GlanceModifier.background(if (item.tag == "오늘") Ink else Paper).cornerRadius(6.dp).padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = TextStyle(color = if (item.tag in NowTags) Bg else Mute, fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                    modifier = GlanceModifier.background(if (item.tag in NowTags) Ink else Paper).cornerRadius(6.dp).padding(horizontal = 6.dp, vertical = 2.dp),
                 )
                 Spacer(GlanceModifier.width(6.dp))
             }
@@ -473,3 +473,4 @@ private fun ItemRow(key: String, kind: String, item: Item, color: ColorProvider)
         }
     }
 }
+private val NowTags = setOf("오늘", "이번 주", "이번 달")
