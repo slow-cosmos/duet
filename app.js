@@ -146,6 +146,13 @@ function allTag(g) {
   if (g.v === 'w') { const b = new Date(d); b.setDate(d.getDate() + 6); return yr + (d.getMonth() + 1) + '/' + d.getDate() + '–' + (b.getMonth() === d.getMonth() ? b.getDate() : (b.getMonth() + 1) + '/' + b.getDate()); }
   return yr + (d.getMonth() + 1) + '월';
 }
+let doneFold = { must: false, want: false }; try { doneFold = { ...doneFold, ...JSON.parse(localStorage.getItem('duet-done-fold') || '{}') }; } catch (e) {}
+document.addEventListener('click', e => {
+  const h = e.target.closest && e.target.closest('.dgrp'); if (!h) return;
+  const kind = h.closest('.col').dataset.kind; doneFold[kind] = !doneFold[kind];
+  try { localStorage.setItem('duet-done-fold', JSON.stringify(doneFold)); } catch (er) {}
+  render();
+});
 function render() {
   const typing = typingSub() || !!drag;
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === view));
@@ -156,12 +163,19 @@ function render() {
     $(cid).innerHTML = s.n ? `${s.n}개 · 남은 일 <b>${s.left}</b>` : '';
     const clr = document.querySelector(`[data-clear=${kind}]`); clr.hidden = !s.d || selMode; clr.textContent = `완료 ${s.d}개 삭제`;
     // All: Day·Week·Month 각각 한 목록으로 합치고, 항목마다 날짜만 표시
+    // All: 남은 일은 Day·Week·Month로, 완료한 일은 맨 아래 '완료'에 따로 모음
+    const allRows = view === 'a' ? groups.flatMap((g, di) => get(g.k)[kind].map(x => ({ x, k: g.k, v: g.v, di, tag: allTag(g) }))) : [];
     const blocks = view === 'a'
-      ? ['d', 'w', 'm'].map(v => ({ v, k: v + 'all', label: '', rows: groups.filter(g => g.v === v).flatMap((g, di) => get(g.k)[kind].map(x => ({ x, k: g.k, di, tag: allTag(g) }))) }))
+      ? [...['d', 'w', 'm'].map(v => ({ v, k: v + 'all', label: '', rows: allRows.filter(r => r.v === v && !r.x.done) })),
+         { v: 'x', k: 'xdone', label: '', rows: allRows.filter(r => r.x.done) }]
       : groups.map(g => ({ v: g.v, k: g.k, rows: get(g.k)[kind].map(x => ({ x, k: g.k })) }));
     const body = blocks.map(b => {
       const rows = [...b.rows].sort((p, q) => (p.x.done - q.x.done) || ((p.di || 0) - (q.di || 0))); if (!rows.length) return '';
       const gs = stats(rows.map(r => r.x));
+      if (b.v === 'x') { // 완료 묶음: 눌러서 접기/펼치기
+        const f = doneFold[kind];
+        return `<li class="grp dgrp" data-key="xdone" role="button" tabindex="0" aria-expanded="${!f}"><b>완료</b><span></span><em>${gs.n}개</em><i class="dchev">${f ? '▸' : '▾'}</i></li>` + (f ? '' : rows.map(r => itemHTML(r.x, kind, r.k, r.tag)).join(''));
+      }
       const head = view === 'a' ? `<li class="grp" data-key="${b.k}"><b>${UNAME[b.v]}</b><span>${b.label}</span><em>${gs.n}개 · 남은 일 ${gs.left}</em></li>` : '';
       return head + rows.map(r => itemHTML(r.x, kind, r.k, r.tag)).join('');
     }).join('');
@@ -389,9 +403,12 @@ function moveDrag(x, y) {
     const prevs = items.filter(c => !before || c.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING);
     const above = prevs.reverse().find(c => c.classList.contains('grp') || c.classList.contains('it'));
     key = above ? above.dataset.key : 'dweek';
+    // 완료 묶음 안에 놓으면 날짜는 그대로
+    const dh = ul.querySelector('.dgrp');
+    if (dh && above && (above === dh || dh.compareDocumentPosition(above) & Node.DOCUMENT_POSITION_FOLLOWING)) key = drag.key;
     // 같은 종류(Day/Week/Month) 안에서 옮기면 날짜는 그대로, 다른 종류로 옮기면 오늘·이번 주·이번 달로
     const t = key === 'dweek' ? 'd' : key[0];
-    if (/^[dwm]all$/.test(key) || key === 'dweek' || drag.key[0] === t) key = drag.key[0] === t ? drag.key : keyOf(t, new Date());
+    if (key !== drag.key && (/^[dwm]all$/.test(key) || key === 'dweek' || drag.key[0] === t)) key = drag.key[0] === t ? drag.key : keyOf(t, new Date());
   } else key = keyOf(view, cur);
   if (before) { if (drag.ph.nextSibling !== before) before.before(drag.ph); }
   else if (ul.lastChild !== drag.ph) ul.appendChild(drag.ph);
@@ -1177,7 +1194,7 @@ function deskInfo() {
   return '윈도우 알림: 켜짐\n' + (next ? '다음 알림: ' + f(next.at) + ' · ' + next.info : '다음 알림: 없음 (오늘·내일 알림 시간 정한 할 일 없음)');
 }
 $('me').onclick = () => {
-  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 47'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
+  $('deskBox').hidden = !window.duetDesktop; if (window.duetDesktop) $('deskInfo').textContent = deskInfo(); $('ver').textContent = '앱 버전 48'; $('who').textContent = (user.displayName ? user.displayName + ' · ' : '') + (user.email || ''); $('acct').classList.add('open'); };
 $('acClose').onclick = () => $('acct').classList.remove('open');
 $('acct').onclick = e => { if (e.target.id === 'acct') $('acct').classList.remove('open'); };
 $('logout').onclick = async () => { $('acct').classList.remove('open'); await A.signOut(auth); };

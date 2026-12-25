@@ -127,12 +127,18 @@ object Repo {
             fun kind(k: String) = k.firstOrNull() ?: ' '
             val keys = (raws.map { it.key } + listOf(dayKey(now), weekKey(now), monthKey(now)))
                 .filter { Regex("^[dwm]-\\d{4}-\\d\\d").containsMatchIn(it) }.distinct().sorted()
+            // 남은 일은 Day·Week·Month로, 완료한 일은 맨 아래 '완료'에 따로
+            val doneMust = mutableListOf<Item>(); val doneWant = mutableListOf<Item>()
             val groups = listOf('d' to "Day", 'w' to "Week", 'm' to "Month").map { (c, name) ->
                 val ks = keys.filter { kind(it) == c }
                 val must = mutableListOf<Item>(); val want = mutableListOf<Item>()
-                for (k in ks) { val tag = allTag(k, now); must += listFor(raws, k, "must", tag); want += listFor(raws, k, "want", tag) }
-                Group(name, "", Period(c + "all", must.sortedBy { it.done }, want.sortedBy { it.done }))
-            }
+                for (k in ks) {
+                    val tag = allTag(k, now)
+                    listFor(raws, k, "must", tag).partition { it.done }.let { (d, n) -> doneMust += d; must += n }
+                    listFor(raws, k, "want", tag).partition { it.done }.let { (d, n) -> doneWant += d; want += n }
+                }
+                Group(name, "", Period(c + "all", must, want))
+            } + Group("완료", "", Period("xdone", doneMust, doneWant))
             return WidgetData(signedIn = true, groups = groups, label = labelFor("d", now) + suffix)
         }
         val key = keyFor(tab, now)
